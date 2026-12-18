@@ -130,7 +130,8 @@ partial class App {
   Visible("EditApps",!AppsOff);Visible("AppCopy",!AppsOff);Visible("AppMore",!AppsOff);
   Btn("AppMore").ToolTip=L("More actions");
   Text("AppTitle",AppsOff?"Application rules are disabled":"App rules");
-  Text("AppHint",AppsOff?"Apps follow Routing. Choose New to set rules for individual apps.":"Rules match the executable name and take priority over site and IP rules. Use TUN for apps that ignore the system proxy.");
+  Text("AppHint",AppsOff?"Apps follow Routing. Choose New to set rules for individual apps.":"App rules take priority over rules in Routing.");
+  Get<TextBlock>("AppHint").ToolTip=AppsOff?null:L("Rules match the executable name. Use TUN for apps that ignore the system proxy.");
   Visible("AppCommands",!AppsOff);
   var list=Get<StackPanel>("AppList");list.Children.Clear();
   Text("AppFoot",engine!=null?"Changes apply after reconnecting.":AppsOff?"":"Other executables, including game launchers and helpers, follow normal routing until added separately.");

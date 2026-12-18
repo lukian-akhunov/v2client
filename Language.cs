@@ -247,7 +247,7 @@ New profile|Новый профиль
 Choose a running app|Выбрать процесс
 Browse for EXE|Выбрать EXE
 App rules|Правила приложений
-Rules match the executable name and take priority over site and IP rules. Use TUN for apps that ignore the system proxy.|Правила по имени EXE имеют приоритет над сайтами и IP. Для программ, игнорирующих системный прокси, используйте TUN.
+App rules take priority over rules in Routing.|Правила приложений имеют приоритет над правилами маршрутизации.
 No applications added|Приложения не добавлены
 Other executables, including game launchers and helpers, follow normal routing until added separately.|Другие процессы, включая игры и вспомогательные программы, используют обычные правила. Их можно добавить отдельно.
 Select an application|Выберите приложение
@@ -338,6 +338,7 @@ Update and restart the TUN service? This will disconnect any active service sess
 Start the TUN service?|Запустить службу TUN?
 TUN service is ready.|Служба TUN готова к работе.
 Check the TUN service in Settings.|Проверьте состояние службы TUN в настройках.
+Rules match the executable name. Use TUN for apps that ignore the system proxy.|Правила действуют по имени EXE. Для приложений, которые игнорируют системный прокси, используйте TUN.
 Install the TUN service once to connect without running v2client as administrator.|Установите службу TUN один раз, чтобы подключаться без запуска v2client от имени администратора.
 Install the Windows service for this account? It starts with Windows and runs Mihomo only during a TUN session.|Установить службу Windows для этой учётной записи? Служба запускается вместе с Windows и включает Mihomo только на время подключения TUN.
 Remove the TUN service? Future TUN sessions will require administrator rights.|Удалить службу TUN? Для следующих подключений TUN потребуются права администратора.
