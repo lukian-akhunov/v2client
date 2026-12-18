@@ -51,7 +51,7 @@ partial class Engine {
   }catch{throw new ApplicationException(DetectionError);}finally{listener.Stop();}
  }
 }
-#if !CHECKS
+#if !CHECKS && !SERVICE
 partial class App {
  async void DetectApps(){
   Btn("Detect").IsEnabled=false;Text("DetectionStatus","Checking…");

@@ -23,6 +23,38 @@ class Checks{
   File.Delete(Settings.FileName);
   Console.WriteLine("PASS independent profiles, migration, priority, preset protection and persistence");
  }
+ static void ServiceTest(string[] links){
+  var s=new Settings{Mode=1,Port=0};s.Init();s.UseRoute(0);
+  var listener=new System.Net.Sockets.TcpListener(IPAddress.Loopback,0);
+  listener.Start();s.Port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
+  s.Profiles.Add(new Profile{Links=links.ToList(),Url="https://example.org/not-for-service"});
+  var request=TunnelRequest.Create(s);
+  string json=Profile.Json.Serialize(request);
+  if(json.Contains("not-for-service"))throw new Exception("Subscription URL in request");
+  request.Port=80;
+  try{request.Build();throw new Exception("Reserved port accepted");}catch(InvalidDataException){}
+  request.Port=s.Port;request.Version=0;
+  try{request.Build();throw new Exception("Wrong version accepted");}catch(InvalidDataException){}
+  request.Version=1;
+  using(var core=new Engine{InlineGroups=request.Groups})core.Start(request.Build(),links[0],false,true);
+  Console.WriteLine("PASS TUN configuration and request validation");
+  string name="v2client-test-"+Guid.NewGuid();
+  var sid=System.Security.Principal.WindowsIdentity.GetCurrent().User;
+  if(!TunnelService.Access(sid).AreAccessRulesProtected)throw new Exception("Service ACL");
+  using(var server=new System.IO.Pipes.NamedPipeServerStream(name,System.IO.Pipes.PipeDirection.InOut,1,System.IO.Pipes.PipeTransmissionMode.Byte,System.IO.Pipes.PipeOptions.Asynchronous,8192,8192))
+  using(var client=Frames.Connect(name)){
+   var job=Task.Run(()=>{server.WaitForConnection();try{TunnelService.Session(server);}catch{server.Dispose();throw;}});
+   Frames.Write(client,json);
+   try{
+    foreach(string pair in new[]{"|ready 0","select 1|ok","select 0|ok","stop|stopped"}){
+     var parts=pair.Split('|');
+     if(parts[0]!="")Frames.Write(client,parts[0]);
+     if(Frames.Read(client,128,10000)!=parts[1])throw new Exception("Session: "+parts[0]);
+    }
+   }finally{client.Dispose();if(!job.Wait(15000))throw new TimeoutException();}
+  }
+  Console.WriteLine("PASS local service IPC, engine startup, server selection and shutdown without TUN");
+ }
  static void Formats(){
   Settings.Root=Path.Combine(Path.GetTempPath(),"v2client-"+Guid.NewGuid().ToString("N"));
   ProfilesTest();
@@ -43,6 +75,7 @@ class Checks{
    "socks5://user:pass@"+host,"http://"+host,"https://"+host,
    "wireguard://"+Uri.EscapeDataString(key)+"@"+host+"?publickey="+Uri.EscapeDataString(key)+"&address=10.1.1.1%2F32"
   };
+  ServiceTest(new[]{links[1],links[3]});
   foreach(var l in links){
    try{using(var e=new Engine())e.Start(new Settings(),l,true,true);Console.WriteLine("PASS "+l.Split(':')[0]);}
    catch(Exception ex){Console.WriteLine("FAIL "+l.Split(':')[0]+" "+ex.GetType().Name);Environment.ExitCode=1;}
@@ -53,7 +86,20 @@ class Checks{
  static void Main(string[] args){
   Job.Init();Engine.Verify();
   ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
-  if(args.Length!=1){Console.WriteLine("Specify an empty test directory or --formats");return;}
+  if(args.Length!=1){Console.WriteLine("Specify an empty test directory, --formats or --service-geo");return;}
+  if(args[0]=="--service-geo"){
+   var demo=new Settings{Mode=1};demo.Init();demo.UseRoute(1);demo.Routes[1].Daily=false;
+   var sample=new Profile{Links=new System.Collections.Generic.List<string>{"https://example.org:443"}};
+   demo.Profiles.Add(sample);
+   var a=new ApplicationProfile{Name="Test"};a.Rules.Add("demo.exe",1);demo.AddApplications(a,true);
+   var json=Profile.Json.Serialize(TunnelRequest.Create(demo));
+   var r=Profile.Json.Deserialize<TunnelRequest>(json);
+   var config=r.Build();
+   if(!Engine.Rules(demo).SequenceEqual(Engine.Rules(config)))throw new Exception("Rules changed");
+   using(var e=new Engine{InlineGroups=r.Groups})e.Start(config,sample.Links[0],false,true);
+   Console.WriteLine("PASS Default Russia + app rules, "+r.Groups.Count+" inline groups, "+json.Length+" characters");
+   return;
+  }
   if(args[0]=="--formats"){Formats();return;}
   var s=new Settings();var p=Profile.Import("3X-UI",Console.ReadLine(),true);
   s.Profiles.Add(p);Console.WriteLine("Imported "+p.Links.Count+" skipped "+p.Skipped);

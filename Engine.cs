@@ -14,14 +14,26 @@ using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
+interface TunnelSession {
+ bool Alive{get;}
+ int Skipped{get;}
+ event Action Lost;
+ void Start(Settings s);
+ string Call(string command);
+ Task Traffic(CancellationToken token,Action<long,long> publish);
+ bool Stop();
+}
+
 partial class Engine : IDisposable {
  public Process Child;
+ public TunnelSession Session {get;set;}
+ public Dictionary<string,List<string>> InlineGroups {get;set;}
  volatile bool tunFailed,listenFailed;
  bool tunActive,testingBatch,scratch;
  volatile int rejected=-1;
  readonly HashSet<int> invalid=new HashSet<int>();
  readonly List<int> order=new List<int>();
- public int SkippedCount{get{return invalid.Count;}}
+ public int SkippedCount{get{return Session==null?invalid.Count:Session.Skipped;}}
  void Inspect(object sender,DataReceivedEventArgs args){
   string line=(args.Data??"").ToLowerInvariant();
   if(line.Contains("level=error")||line.Contains("failed")||line.Contains("level=fatal")){
@@ -117,11 +129,12 @@ partial class Engine : IDisposable {
   if(!check&&s.Mode==1){
    cfg["tun"]=Profile.M("enable",true,"device","v2client","stack","mixed","auto-route",true,"auto-detect-interface",true,"strict-route",true,"dns-hijack",new[]{"any:53","tcp://any:53"});
   }
-  if(!check){if(((string[])cfg["rules"]).Any(rule=>rule.StartsWith("PROCESS-NAME,")))cfg["find-process-mode"]="strict";Geo.Configure(cfg,s);}
+  if(!check){if(((string[])cfg["rules"]).Any(rule=>rule.StartsWith("PROCESS-NAME,")))cfg["find-process-mode"]="strict";Geo.Configure(cfg,s,InlineGroups);}
   return Profile.Json.Serialize(cfg);
  }
- public bool Alive{get{return Child!=null&&!Child.HasExited;}}
+ public bool Alive{get{return Session!=null?Session.Alive:Child!=null&&!Child.HasExited;}}
  public void Start(Settings s,string link,bool check,bool validate,bool batch=false){
+  if(Session!=null){Session.Start(s);return;}
   scratch=check;testingBatch=batch;
   while(true){
    rejected=-1;tunFailed=false;listenFailed=false;
@@ -158,7 +171,35 @@ partial class Engine : IDisposable {
   }
   throw new ApplicationException("Engine could not start. Check the port, server settings and TUN permissions.");
  }
+ // Never send the service controller secret to another process racing the local port.
+ [DllImport("iphlpapi.dll")]
+ static extern uint GetExtendedTcpTable(IntPtr table,ref int length,bool sort,int family,int kind,int reserved);
+ void CheckController(){
+  if(InlineGroups==null)return;
+  int length=0;
+  uint status=GetExtendedTcpTable(IntPtr.Zero,ref length,false,2,3,0);
+#if CHECKS
+  if(status==5){
+   Console.WriteLine("SKIP TCP owner lookup: unavailable in restricted token");
+   return;
+  }
+#endif
+  if(status!=122||length<4||length>16777216)throw new IOException();
+  IntPtr table=Marshal.AllocHGlobal(length);
+  try{
+   if(GetExtendedTcpTable(table,ref length,false,2,3,0)!=0)throw new IOException();
+   int count=Marshal.ReadInt32(table);
+   for(int i=0;i<count;i++){
+    int offset=4+24*i;
+    if(Marshal.ReadInt32(table,offset+4)==0x0100007f&&
+       Marshal.ReadByte(table,offset+8)*256+Marshal.ReadByte(table,offset+9)==Control&&
+       Marshal.ReadInt32(table,offset+20)==Child.Id&&!Child.HasExited)return;
+   }
+   throw new IOException();
+  }finally{Marshal.FreeHGlobal(table);}
+ }
  public Map Api(string path,int timeout){
+  CheckController();
   var req=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+Control+path);req.Proxy=null;req.AllowAutoRedirect=false;req.KeepAlive=false;req.Headers["Authorization"]="Bearer "+key;req.ServicePoint.ConnectionLimit=16;req.Timeout=req.ReadWriteTimeout=timeout;
   try{using(var r=req.GetResponse())using(var rd=new StreamReader(r.GetResponseStream()))return Profile.Json.Deserialize<Map>(rd.ReadToEnd());}
   catch(WebException ex){if(ex.Response!=null)ex.Response.Dispose();throw;}
@@ -166,6 +207,7 @@ partial class Engine : IDisposable {
  public static string Node(int index){return "Server"+index;}
  public string Selected(){return Convert.ToString(Api("/proxies/Relay",2400)["now"]);}
  void Command(string path,string method,string json){
+  CheckController();
   var req=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+Control+path);
   req.Method=method;req.AllowAutoRedirect=false;req.Proxy=null;req.KeepAlive=false;req.Timeout=req.ReadWriteTimeout=3000;
   req.Headers["Authorization"]="Bearer "+key;
@@ -177,12 +219,14 @@ partial class Engine : IDisposable {
   using(var response=req.GetResponse()){}
  }
  public void Select(int index){
+  if(Session!=null){if(Session.Call("select "+index)!="ok")throw new IOException();return;}
   string target=Node(index);
   Command("/proxies/Relay","PUT",Profile.Json.Serialize(Profile.M("name",target)));
   if(Selected()!=target)throw new ApplicationException("Server change could not be verified.");
  }
  public bool CloseOldStreams(int index){
   try{
+   if(Session!=null)return Session.Call("close "+index)=="ok";
    var rows=Api("/connections",2500)["connections"] as System.Collections.IEnumerable;
    if(rows==null)return true;
    var ids=new List<string>();
@@ -202,6 +246,11 @@ partial class Engine : IDisposable {
   }catch{return false;}
  }
  public int Delay(string node="Relay"){
+  if(Session!=null){
+   int result;
+   if(int.TryParse(Session.Call("delay "+(node=="Relay"?"-1":node.Substring(6))),out result))return result;
+   throw new ApplicationException("The selected server failed both HTTPS checks. Try another server.");
+  }
   if(node.StartsWith("Server")&&invalid.Contains(int.Parse(node.Substring(6))))throw new ApplicationException("Unsupported server configuration.");
   foreach(string url in new[]{"https://www.gstatic.com/generate_204","https://www.cloudflare.com/cdn-cgi/trace"}){
    try{int n=Convert.ToInt32(Api("/proxies/"+node+"/delay?timeout=5000&url="+Uri.EscapeDataString(url),6500)["delay"]);if(n>0)return n;}catch{}
@@ -209,6 +258,7 @@ partial class Engine : IDisposable {
   throw new ApplicationException("The selected server failed both HTTPS checks. Try another server.");
  }
  void DisableTun(){
+  CheckController();
   var req=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+Control+"/configs");
   req.Proxy=null;req.AllowAutoRedirect=false;req.KeepAlive=false;req.Method="PATCH";req.ContentType="application/json";req.Timeout=req.ReadWriteTimeout=2000;
   req.Headers["Authorization"]="Bearer "+key;
@@ -219,6 +269,7 @@ partial class Engine : IDisposable {
  }
  public bool ShutdownConfirmed=true;
  public void Dispose(){
+  if(Session!=null){ShutdownConfirmed=Session.Stop();Session=null;return;}
   if(Child==null)return;
   try{if(tunActive&&Alive)DisableTun();}catch{}
   ShutdownConfirmed=false;

@@ -51,12 +51,13 @@ partial class App {
   finally{if(meter==source){meter=null;meterEngine=null;}source.Dispose();}
  }
  void WatchEngine(Engine watched){
-  watched.Child.Exited+=(o,args)=>{
+  Action lost=()=>{
    if(!w.Dispatcher.HasShutdownStarted)w.Dispatcher.BeginInvoke(new Action(()=>{
     if(engine==watched&&!closing){Stop();Note("Engine exited. Disconnected.");}
    }));
   };
-  watched.Child.EnableRaisingEvents=true;
+  if(watched.Session!=null)watched.Session.Lost+=lost;
+  else{watched.Child.Exited+=(o,args)=>lost();watched.Child.EnableRaisingEvents=true;}
   if(!watched.Alive)throw new ApplicationException("The engine stopped during startup.");
  }
  void ObserveWindow(){

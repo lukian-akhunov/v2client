@@ -90,7 +90,7 @@ static class Geo {
   var data=new Dictionary<string,List<string>>(StringComparer.OrdinalIgnoreCase);
   ReadFile(site,false,data);ReadFile(ip,true,data);return data;
  }
- static Dictionary<string,List<string>> Load(RouteSet r){
+ public static Dictionary<string,List<string>> Load(RouteSet r){
   string[] hashes=Info(r);
   if(hashes==null){Update(r);hashes=Info(r);}
   else if(r.Daily&&File.GetLastWriteTimeUtc(Index(r))<DateTime.UtcNow.AddDays(-1)){
@@ -158,11 +158,11 @@ static class Geo {
   }
   if(output.Count==before)throw new InvalidDataException();
  }
- public static void Configure(Map cfg,Settings s){
+ public static void Configure(Map cfg,Settings s,Dictionary<string,List<string>> inline){
   var r=Engine.Route(s);
   var policy=new Map();var groups=new Map();
   if(Needed(r)){
-   var data=Load(r);
+   var data=inline??Load(r);
    foreach(string rule in ((string[])cfg["rules"]).Where(x=>x.StartsWith("RULE-SET,"))){
     var fields=rule.Split(',');var tag=fields[1];bool ip=tag.StartsWith("geoip:");
     groups[tag]=Profile.M("type","inline","behavior",ip?"ipcidr":"classical","payload",data[tag].ToArray());

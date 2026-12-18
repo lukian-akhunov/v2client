@@ -239,9 +239,10 @@ partial class App {
   if((busy&&engine==null)||Current==null)return;
   if(engine!=null){Stop();Note("Disconnected.");return;}
   try{if(networkDirty)SaveSettings();if(routeDirty)Routing();}catch(Exception ex){Error(ex);return;}
-  if(s.Mode==1&&!elevated){Show();Page(3);Get<ScrollViewer>("P3").ScrollToTop();Note("TUN requires administrator rights.");return;}
+  bool service=s.Mode==1&&TunnelSetup.Running;
+  if(s.Mode==1&&!service&&!elevated){Show();ServicePanel(1);Page(3);Get<ScrollViewer>("P3").ScrollToTop();Note("Install the TUN service or restart as administrator.");return;}
   CancelAuto();Lock(true);Working("Connecting…");Note("Loading routing data and checking the selected server…");
-  Engine next=new Engine();string link=Link;
+  Engine next=new Engine();if(service)next.Session=new TunnelClient();string link=Link;
   var config=new Settings{Port=s.Port,Mode=s.Mode,Dns=s.Dns};
   config.Profiles.Add(new Profile{Links=new List<string>(Current.Links),Selected=Current.Selected});
   config.Routes.Add(s.Routes[s.RouteIndex].Copy());config.UseRoute(0);
@@ -258,7 +259,7 @@ partial class App {
     var t=new TcpListener(IPAddress.Loopback,s.Port);
     try{t.ExclusiveAddressUse=true;t.Start();}catch(SocketException){throw new ApplicationException("Local port unavailable. Change the port in Settings.");}finally{t.Stop();}
     next.Start(config,link,false,false);
-    if(next.Selected()!=Engine.Node(config.Profiles[config.Active].Selected))next.Select(config.Profiles[config.Active].Selected);
+    if(!service&&next.Selected()!=Engine.Node(config.Profiles[config.Active].Selected))next.Select(config.Profiles[config.Active].Selected);
     return next.Delay();
    });
    if(closing||!next.Alive)throw new ApplicationException("The engine stopped.");
@@ -273,7 +274,7 @@ partial class App {
   try{SystemProxy.Restore();}finally{if(old!=null){old.Dispose();if(!old.ShutdownConfirmed)MessageBox.Show(w,L("Could not confirm engine shutdown. Check Task Manager."),"v2client");}Lock(testing);if(testing)Status();}
  }
  void Mode(int i){
-  Get<FrameworkElement>("Privilege").Visibility=i==1&&!elevated?Visibility.Visible:Visibility.Collapsed;
+  ServicePanel(i);
   mode=i;for(int j=0;j<3;j++)Toggle("M"+j,i==j);
   Text("ModeHint",new[]{"Route apps that use the Windows proxy. Other apps and UDP may connect directly.","Route device traffic through a virtual adapter. This changes Windows routes and DNS handling.","Listen on 127.0.0.1 only. Configure your app to use the HTTP or SOCKS5 port below."}[i]);
  }
@@ -343,7 +344,7 @@ partial class App {
 
   bool updated=args.Contains("--updated");bool login=args.Contains("--startup");
   app.Startup+=async(o,e)=>{
-   UpdateStartup();if(updated?!args.Contains("tray"):!login||!s.StartHidden||s.Mode==1&&!elevated&&s.AutoConnect)w.Show();else new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
+   UpdateStartup();if(updated?!args.Contains("tray"):!login||!s.StartHidden||s.Mode==1&&!elevated&&s.AutoConnect&&!TunnelSetup.Running)w.Show();else new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
    if(updated){SayUpdate("Update installed.");return;}
    if(Current==null)return;
    if(login&&(s.AutoConnect||s.AutoRefresh))await Task.Delay(3500);
@@ -365,6 +366,7 @@ partial class App {
   return russian?translations[key]:key;
  }
  [STAThread]static void Main(string[] args){
+  if(args.Length==2&&(args[0]=="--install-tunnel"||args[0]=="--remove-tunnel")){Environment.ExitCode=TunnelSetup.Execute(args[0]=="--install-tunnel",args[1]);return;}
   int pid;
   if(args.Length>=2&&args[0]=="--updated"&&(!int.TryParse(args[1],out pid)||!WaitAfterUpdate(pid)))return;
   if(args.Length==2&&args[0]=="--watch"&&int.TryParse(args[1],out pid)){try{SystemProxy.Watch(pid);}catch{}return;}

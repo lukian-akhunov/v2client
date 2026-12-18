@@ -324,5 +324,19 @@ Resize Hosts field|Изменить высоту поля замены адре�
 Close the previous VPN client before starting v2client.|Закройте предыдущий VPN-клиент перед запуском v2client.
 Check folder permissions and use the Windows account that saved these settings.|Проверьте права на запись и войдите в учётную запись Windows, в которой сохранены настройки.
 Profile name|Имя профиля
+Install service|Установить службу
+Remove service|Удалить службу
+Service installed. Clear Run this program as an administrator in Compatibility and restart normally.|Служба установлена. Снимите флажок «Запускать эту программу от имени администратора» в разделе «Совместимость» и перезапустите клиент.
+Service mode is ready. TUN can connect without an administrator prompt.|Служба работает. Для подключения TUN больше не нужно подтверждение администратора.
+The service is stopped. Remove and reinstall it or restart Windows.|Служба остановлена. Переустановите её или перезагрузите Windows.
+Install the TUN service once to connect without running v2client as administrator.|Установите службу TUN один раз, чтобы подключаться без запуска v2client от имени администратора.
+Install the Windows service for this account? It starts with Windows and runs Mihomo only during a TUN session.|Установить службу Windows для этой учётной записи? Служба запускается вместе с Windows и включает Mihomo только на время подключения TUN.
+Remove the TUN service? Future TUN sessions will require administrator rights.|Удалить службу TUN? Для следующих подключений TUN потребуются права администратора.
+Service setup cancelled.|Изменение службы отменено.
+TUN service installed.|Служба TUN установлена.
+TUN service removed.|Служба TUN удалена.
+Could not change the TUN service. Use the same Windows administrator account.|Не удалось изменить службу TUN. Подтвердите действие в той же учётной записи администратора Windows.
+Install the TUN service or restart as administrator.|Установите службу TUN или перезапустите клиент от имени администратора.
+Could not start TUN service mode. Check the service, server and routing settings.|Не удалось подключиться через службу TUN. Проверьте службу, сервер и настройки маршрутизации.
 ";
 }
