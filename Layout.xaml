@@ -83,7 +83,7 @@
     <Image Name="Brand" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/>
     <TextBlock Text="v2client" FontSize="20" FontWeight="SemiBold" Margin="11,0,0,2"/>
    </StackPanel>
-   <StackPanel DockPanel.Dock="Bottom"><TextBlock Name="SideRoute" Style="{StaticResource Hint}" Margin="13,0,8,14"/><Button Name="N3" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE713;" Margin="0,0,13,0" FontSize="17"/> <TextBlock Text="{DynamicResource loc0}"/></StackPanel></Button></StackPanel>
+   <StackPanel DockPanel.Dock="Bottom"><TextBlock Name="SideRoute" Style="{StaticResource Hint}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="112" Margin="13,0,8,14"/><Button Name="N3" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE713;" Margin="0,0,13,0" FontSize="17"/> <TextBlock Text="{DynamicResource loc0}"/></StackPanel></Button></StackPanel>
    <StackPanel>
     <Button Name="N0" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE80F;" Margin="0,0,13,0" FontSize="17"/><TextBlock Text="{DynamicResource loc1}"/></StackPanel></Button>
     <Button Name="N1" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE8B7;" Margin="0,0,13,0" FontSize="17"/><TextBlock Text="{DynamicResource loc2}"/></StackPanel></Button>
@@ -106,8 +106,8 @@
         <Border Background="{DynamicResource Line}" Height="1" Margin="0,14,0,12"/>
         <UniformGrid Columns="3">
          <StackPanel><TextBlock Style="{StaticResource Hint}" Text="{DynamicResource loc11}"/><TextBlock Name="Time" Text="00:00:00" FontSize="18" FontWeight="SemiBold"/></StackPanel>
-         <StackPanel><TextBlock Style="{StaticResource Hint}" Text="{DynamicResource loc12}"/><TextBlock Name="Down" Text="0 B/s" ToolTip="{DynamicResource loc14}" FontSize="18" FontWeight="SemiBold"/></StackPanel>
-         <StackPanel><TextBlock Style="{StaticResource Hint}" Text="{DynamicResource loc13}"/><TextBlock Name="Up" Text="0 B/s" ToolTip="{DynamicResource loc14}" FontSize="18" FontWeight="SemiBold"/></StackPanel>
+         <StackPanel><TextBlock Style="{StaticResource Hint}" Text="{DynamicResource loc12}"/><TextBlock Name="Down" Text="—" ToolTip="{DynamicResource loc14}" FontSize="18" FontWeight="SemiBold"/></StackPanel>
+         <StackPanel><TextBlock Style="{StaticResource Hint}" Text="{DynamicResource loc13}"/><TextBlock Name="Up" Text="—" ToolTip="{DynamicResource loc14}" FontSize="18" FontWeight="SemiBold"/></StackPanel>
         </UniformGrid>
        </StackPanel>
       </Border>
@@ -131,7 +131,7 @@
       <Border Style="{StaticResource CardStyle}" DockPanel.Dock="Top" Name="Editor" Visibility="Collapsed">
        <ScrollViewer Name="EditScroll" VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,4,0"><TextBlock Text="{DynamicResource loc20}" Style="{StaticResource Sub}"/><TextBox Name="Label" MaxLength="64"/>
         <CheckBox Name="Manual" Content="{DynamicResource loc21}"/>
-        <Grid><TextBox Name="Input" MinHeight="108" MaxHeight="1200" Padding="10,8,20,12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/><Thumb Name="InputGrip" Style="{StaticResource Grip}" AutomationProperties.Name="Resize Input field"/></Grid>
+        <Grid><TextBox Name="Input" MinHeight="108" MaxHeight="1200" Padding="10,8,20,12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/><Thumb Name="InputGrip" Style="{StaticResource Grip}" AutomationProperties.Name="{DynamicResource loc261}"/></Grid>
         <StackPanel Orientation="Horizontal" Margin="0,12,0,0"><Button Name="Import" Content="{DynamicResource loc22}" Style="{StaticResource Primary}"/><Button Name="Cancel" Content="{DynamicResource loc23}" Margin="8,0,0,0"/></StackPanel>
        </StackPanel></ScrollViewer>
       </Border>
@@ -140,22 +140,18 @@
      </DockPanel>
      <ScrollViewer Name="P2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
       <StackPanel Margin="0,0,8,12">
-      <DockPanel Margin="0,0,0,8">
-       <Button DockPanel.Dock="Right" Name="ExportRoute" Content="{DynamicResource loc184}" Margin="6,0,0,0"/>
-       <Button DockPanel.Dock="Right" Name="ImportRoute" Content="{DynamicResource loc28}" Margin="6,0,0,0"/>
-       <Button Name="Routes" HorizontalContentAlignment="Stretch"><DockPanel><TextBlock DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Text="&#xE70D;" FontSize="11"/><TextBlock Name="RouteTitle" FontWeight="SemiBold"/></DockPanel></Button>
+      <DockPanel Margin="0,0,0,12">
+       <Button DockPanel.Dock="Right" Name="RouteMore" Content="•••" Margin="6,0,0,0" Padding="10,4"/>
+       <Button DockPanel.Dock="Right" Name="CopyRoute" Content="{DynamicResource loc30}" Margin="6,0,0,0" Padding="10,4"/>
+       <Button DockPanel.Dock="Right" Name="EditRoute" Content="{DynamicResource loc26}" Margin="6,0,0,0" Padding="10,4"/>
+       <Button DockPanel.Dock="Right" Name="NewRoute" Content="{DynamicResource loc29}" Margin="6,0,0,0" Padding="10,4"/>
+       <Button Name="Routes" HorizontalContentAlignment="Stretch"><DockPanel><TextBlock DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Text="&#xE70D;" FontSize="11"/><TextBlock Name="RouteTitle" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" FontWeight="SemiBold"/></DockPanel></Button>
       </DockPanel>
-      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-       <Button Name="NewRoute" Content="{DynamicResource loc29}"/>
-       <Button Name="CopyRoute" Content="{DynamicResource loc30}" Margin="6,0"/>
-       <Button Name="DeleteRoute" Content="{DynamicResource loc27}"/>
-      </StackPanel>
       <Border Name="OffMessage" Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="{DynamicResource loc186}" Style="{StaticResource Sub}"/><TextBlock Style="{StaticResource Hint}" Text="{DynamicResource loc187}"/></StackPanel></Border>
       <TextBlock Name="PresetHint" Style="{StaticResource Hint}" Margin="0,0,0,10"/>
       <StackPanel Name="EditRules">
       <Border Style="{StaticResource CardStyle}" Padding="14,8">
        <StackPanel>
-        <DockPanel><Button DockPanel.Dock="Right" Name="Apply" Content="{DynamicResource loc31}" Style="{StaticResource Primary}" Margin="8,0,0,0"/><TextBlock DockPanel.Dock="Left" Text="{DynamicResource loc20}" Width="112"/><TextBox Name="RouteName" MaxLength="55"/></DockPanel>
         <DockPanel Margin="0,8,0,4"><TextBlock DockPanel.Dock="Left" Text="{DynamicResource loc32}" Width="112"/><UniformGrid Columns="2"><Button Name="All" Content="{DynamicResource loc33}"/><Button Name="Split" Content="{DynamicResource loc34}" Margin="6,0,0,0"/></UniformGrid></DockPanel>
         <CheckBox Name="Lan" Content="{DynamicResource loc35}" Margin="0,6,0,1"/>
        </StackPanel>
@@ -164,9 +160,9 @@
       <StackPanel Name="RulePanel">
        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,10" Text="{DynamicResource loc37}"/>
 
-       <Border Style="{StaticResource CardStyle}" Padding="14,12" Margin="0,0,0,8"><DockPanel><TextBlock Text="{DynamicResource loc38}" Width="114" FontWeight="SemiBold"/><Grid><TextBox Name="Block" MinHeight="108" MaxHeight="1200" Padding="10,8,20,12" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/><Thumb Name="BlockGrip" Style="{StaticResource Grip}" AutomationProperties.Name="Resize Block field"/></Grid></DockPanel></Border>
-<Border Style="{StaticResource CardStyle}" Padding="14,12" Margin="0,0,0,8"><DockPanel><TextBlock Text="{DynamicResource loc33}" Width="114" FontWeight="SemiBold"/><Grid><TextBox Name="Tunnel" MinHeight="108" MaxHeight="1200" Padding="10,8,20,12" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/><Thumb Name="TunnelGrip" Style="{StaticResource Grip}" AutomationProperties.Name="Resize Tunnel field"/></Grid></DockPanel></Border>
-<Border Style="{StaticResource CardStyle}" Padding="14,12" Margin="0,0,0,8"><DockPanel><TextBlock Text="{DynamicResource loc34}" Width="114" FontWeight="SemiBold"/><Grid><TextBox Name="Direct" MinHeight="108" MaxHeight="1200" Padding="10,8,20,12" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/><Thumb Name="DirectGrip" Style="{StaticResource Grip}" AutomationProperties.Name="Resize Direct field"/></Grid></DockPanel></Border>
+       <Border Style="{StaticResource CardStyle}" Padding="14,12" Margin="0,0,0,8"><DockPanel><TextBlock Text="{DynamicResource loc38}" Width="114" FontWeight="SemiBold"/><Grid><TextBox Name="Block" MinHeight="108" MaxHeight="1200" Padding="10,8,20,12" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/><Thumb Name="BlockGrip" Style="{StaticResource Grip}" AutomationProperties.Name="{DynamicResource loc262}"/></Grid></DockPanel></Border>
+<Border Style="{StaticResource CardStyle}" Padding="14,12" Margin="0,0,0,8"><DockPanel><TextBlock Text="{DynamicResource loc33}" Width="114" FontWeight="SemiBold"/><Grid><TextBox Name="Tunnel" MinHeight="108" MaxHeight="1200" Padding="10,8,20,12" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/><Thumb Name="TunnelGrip" Style="{StaticResource Grip}" AutomationProperties.Name="{DynamicResource loc263}"/></Grid></DockPanel></Border>
+<Border Style="{StaticResource CardStyle}" Padding="14,12" Margin="0,0,0,8"><DockPanel><TextBlock Text="{DynamicResource loc34}" Width="114" FontWeight="SemiBold"/><Grid><TextBox Name="Direct" MinHeight="108" MaxHeight="1200" Padding="10,8,20,12" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/><Thumb Name="DirectGrip" Style="{StaticResource Grip}" AutomationProperties.Name="{DynamicResource loc264}"/></Grid></DockPanel></Border>
       </StackPanel>
       <StackPanel Name="GeoPanel">
        <TextBlock Text="{DynamicResource loc39}" Style="{StaticResource Sub}" Margin="0,17,0,10"/>
@@ -192,21 +188,21 @@
         <DockPanel Margin="0,8,0,0"><TextBlock Width="120" Text="{DynamicResource loc50}"/><TextBox Name="Domestic"/></DockPanel>
         <CheckBox Name="Fake" Content="{DynamicResource loc51}"/>
         <TextBlock Text="{DynamicResource loc52}" Style="{StaticResource Sub}"/><TextBlock Text="{DynamicResource loc53}" Style="{StaticResource Hint}" Margin="0,0,0,6"/>
-        <Grid><TextBox Name="Hosts" MinHeight="108" MaxHeight="1200" Padding="10,8,20,12" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/><Thumb Name="HostsGrip" Style="{StaticResource Grip}" AutomationProperties.Name="Resize Hosts field"/></Grid>
+        <Grid><TextBox Name="Hosts" MinHeight="108" MaxHeight="1200" Padding="10,8,20,12" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/><Thumb Name="HostsGrip" Style="{StaticResource Grip}" AutomationProperties.Name="{DynamicResource loc265}"/></Grid>
        </StackPanel></Border>
       </StackPanel>
       </StackPanel>
      </StackPanel></ScrollViewer>
      <ScrollViewer Name="P4" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
       <StackPanel Margin="0,0,8,0">
-       <DockPanel Margin="0,0,0,12"><Button DockPanel.Dock="Right" Name="AppNew" Content="{DynamicResource loc29}" Margin="8,0,0,0"/><Button Name="AppProfile" HorizontalContentAlignment="Stretch"><DockPanel><TextBlock DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Text="&#xE70D;"/><TextBlock Name="AppName" FontWeight="SemiBold"/></DockPanel></Button></DockPanel>
+      <DockPanel Margin="0,0,0,12">
+       <Button DockPanel.Dock="Right" Name="AppMore" Content="•••" Margin="6,0,0,0" Padding="10,4"/>
+       <Button DockPanel.Dock="Right" Name="AppCopy" Content="{DynamicResource loc30}" Margin="6,0,0,0" Padding="10,4"/>
+       <Button DockPanel.Dock="Right" Name="EditApps" Content="{DynamicResource loc26}" Margin="6,0,0,0" Padding="10,4"/>
+       <Button DockPanel.Dock="Right" Name="AppNew" Content="{DynamicResource loc29}" Margin="6,0,0,0" Padding="10,4"/>
+       <Button Name="AppProfile" HorizontalContentAlignment="Stretch"><DockPanel><TextBlock DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Text="&#xE70D;" FontSize="11"/><TextBlock Name="AppName" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" FontWeight="SemiBold"/></DockPanel></Button>
+      </DockPanel>
        <Border Style="{StaticResource CardStyle}"><StackPanel>
-        <DockPanel Name="AppEdit" Margin="0,0,0,14">
-         <Button DockPanel.Dock="Right" Name="AppDelete" Content="{DynamicResource loc27}" Margin="8,0,0,0"/>
-         <Button DockPanel.Dock="Right" Name="AppCopy" Content="{DynamicResource loc30}" Margin="8,0,0,0"/>
-         <Button DockPanel.Dock="Right" Name="AppSave" Content="{DynamicResource loc31}" Margin="8,0,0,0"/>
-         <TextBox Name="AppRename" MaxLength="55"/>
-        </DockPanel>
         <TextBlock Name="AppTitle" Style="{StaticResource Sub}"/>
         <TextBlock Name="AppHint" Style="{StaticResource Hint}"/>
         <StackPanel Name="AppCommands">
@@ -268,6 +264,7 @@
       <Button Name="SheetFile" HorizontalAlignment="Left"/>
      </DockPanel>
      <TextBlock DockPanel.Dock="Bottom" Name="SheetStatus" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+     <TextBox DockPanel.Dock="Top" Name="ProfileNameInput" MaxLength="55" Visibility="Collapsed" AutomationProperties.Name="{DynamicResource loc268}"/>
      <TextBox DockPanel.Dock="Top" Name="AppSearch" Margin="0,0,0,8" ToolTip="{DynamicResource loc196}"/>
      <UniformGrid DockPanel.Dock="Top" Columns="3" Name="Choices" Margin="0,0,0,10"><Button Name="Via" Content="{DynamicResource loc33}"/><Button Name="Bypass" Content="{DynamicResource loc34}" Margin="6,0"/><Button Name="Deny" Content="{DynamicResource loc38}"/></UniformGrid>
      <Grid MaxHeight="280"><ListBox Name="Processes" SelectionMode="Multiple"/><TextBox Name="RouteJson" AcceptsReturn="True" TextWrapping="Wrap" Height="268" MaxLength="1000000" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="13"/></Grid>

@@ -16,7 +16,7 @@ public class Profile {
  public override string ToString(){return Name;}
  public static Profile Import(string name,string input,bool subscription){
   var p=new Profile{Name=name.Trim()};
-  if(p.Name.Length==0 || p.Name.Length>64)throw new ApplicationException("Enter a profile name of 1–64 characters.");
+  if(p.Name.Length==0 || p.Name.Length>64)throw new ApplicationException("Enter a connection name of 1–64 characters.");
   string s=input.Trim();
   if(subscription){
    Uri uri;
@@ -49,7 +49,19 @@ public class Profile {
  static string Decode(string s){s=Uri.UnescapeDataString(s).Trim().Replace('-','+').Replace('_','/').TrimEnd('=');s=Regex.Replace(s,@"\s","");return Encoding.UTF8.GetString(Convert.FromBase64String(s.PadRight((s.Length+3)/4*4,'=')));}
  public static JavaScriptSerializer Json{get{return new JavaScriptSerializer{MaxJsonLength=16000000};}}
  public static Map M(params object[] pairs){var m=new Map();for(int i=0;i<pairs.Length;i+=2)if(pairs[i+1]!=null)m[(string)pairs[i]]=pairs[i+1];return m;}
- public static Map Parse(string link){
+ // Windows 11 ships ICU. Localize only the label added by the client.
+ [System.Runtime.InteropServices.DllImport("icu.dll",CallingConvention=System.Runtime.InteropServices.CallingConvention.Cdecl)]
+ static extern int uloc_getDisplayCountry(string locale,string language,[System.Runtime.InteropServices.Out,System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPArray,ArraySubType=System.Runtime.InteropServices.UnmanagedType.U2)] char[] output,int capacity,ref int error);
+ static string Country(string code,string fallback){
+  try{
+   int error=0;var buffer=new char[128];
+   int size=uloc_getDisplayCountry("und_"+code,"ru",buffer,buffer.Length,ref error);
+   if(error<=0&&size>0&&size<buffer.Length)return new string(buffer,0,size);
+  }catch(EntryPointNotFoundException){}catch(DllNotFoundException){}
+  return fallback;
+ }
+ public static Map Parse(string link){return Parse(link,false);}
+ public static Map Parse(string link,bool russian){
   string[] parts=link.Split(new[]{"//"},2,StringSplitOptions.None);
   string type=parts[0].TrimEnd(':').ToLowerInvariant(), body=parts[1];
   if(type=="hy2")type="hysteria2";
@@ -135,7 +147,9 @@ public class Profile {
   name=Regex.Replace(name,@"(?:\uD83C[\uDDE6-\uDDFF]){2}",match=>{
    string code=""+(char)('A'+match.Value[1]-0xDDE6)+(char)('A'+match.Value[3]-0xDDE6);
    try{
-    var country=new System.Globalization.RegionInfo(code).EnglishName;
+    var english=new System.Globalization.RegionInfo(code).EnglishName;
+    var country=russian?Country(code,english):english;
+    if(name.IndexOf(english,StringComparison.OrdinalIgnoreCase)>=0)return match.Value+" ";
     return match.Value+" "+(name.IndexOf(country,StringComparison.OrdinalIgnoreCase)>=0?"":country+"  ·  ");
    }catch{return match.Value+" ";}
   });

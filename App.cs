@@ -49,15 +49,16 @@ partial class App {
  void Page(int n){
   EnterPage(n);page=n;MeterState();
   for(int i=0;i<5;i++){Get<FrameworkElement>("P"+i).Visibility=n==i?Visibility.Visible:Visibility.Collapsed;Btn("N"+i).Background=n==i?Brush("Raised"):Brushes.Transparent;Btn("N"+i).Foreground=Brush("Ink");Btn("N"+i).Tag=n==i?"current":"";}
-  Text("Heading",new[]{"Home","Profiles","Routing","Settings","Applications"}[n]);
+  Text("Heading",new[]{"Home","Connections","Routing","Settings","Applications"}[n]);
   Btn("Add").Visibility=n<2?Visibility.Visible:Visibility.Collapsed;
   if(n!=1)CloseEditor();
   if(n==2&&ready&&!Off)GeoSummary();if(n==4)AppRows();
-  if(!busy)Note((n==2||n==4)&&engine!=null?"Changes apply after reconnecting.":Current==null&&n==0?"Add your first profile to connect.":engine!=null?"Select another server to switch. Profile and network changes require disconnecting.":n==0?(s.Mode==2?"Local proxy only. Choose Settings to route Windows traffic.":"Select a server or choose Fastest to test the profile."):n==1?"Select a profile to manage its servers.":n==2?"Valid routing changes save automatically.":"Changes save automatically.");
+  if(!busy)Note((n==2||n==4)&&engine!=null?"Changes apply after reconnecting.":Current==null&&n==0?"Add a connection to get started.":engine!=null?"Switch servers here. Disconnect before changing connections or network settings.":n==0?(s.Mode==2?"Local proxy only. Choose Settings to route Windows traffic.":"Select a server or choose Fastest to test the list."):n==1?"Manage subscriptions and individual server links here.":n==2?"Valid routing changes save automatically.":"Changes save automatically.");
  }
  void Lock(bool b){
   busy=b;bool unlocked=!b&&engine==null;
   foreach(string n in "Add Choose Fast Use Refresh Edit Remove Import Profiles Network".Split())Get<FrameworkElement>(n).IsEnabled=unlocked;
+  ProfileActions();
   List("Servers").Focusable=!b;
   Btn("Last").IsEnabled=unlocked;Btn("Fast").IsEnabled=unlocked&&Current!=null;
   Btn("Test").IsEnabled=!b&&Current!=null;
@@ -73,17 +74,36 @@ partial class App {
   MeterState();
   if(tray!=null&&tray.Visible&&tray.Icon!=(on?onlineIcon:idleIcon))tray.Icon=on?onlineIcon:idleIcon;
   if(tray!=null)tray.Text="v2client • "+L(on?"Connected":"Disconnected");
-  if(!on){Text("Time","00:00:00");Text("Down","0 B/s");Text("Up","0 B/s");}
+  if(!on){Text("Time","00:00:00");Text("Down",Rate(0));Text("Up",Rate(0));}
  }
  void Reload(){
   updating=true;Btn("Last").Visibility=s.LastServer==""?Visibility.Collapsed:Visibility.Visible;Box("Search").Clear();
   ProfileRows();
   List("Profiles").SelectedIndex=Current==null?-1:s.Active;
-  Get<TextBlock>("Active").Text=Current==null?L("Add a profile"):Current.Name;
+  Get<TextBlock>("Active").Text=Current==null?L("Add a connection"):Current.Name;
   updating=false;Rows(true);Lock(false);
  }
+ string ProfileDetails(Profile p){
+  var parts=new List<string>{L(p.Url==""?"Manual":"Subscription"),L("Servers")+": "+p.Links.Count};
+  if(!string.IsNullOrWhiteSpace(p.Updated))parts.Add(p.Updated);
+  string usage=(p.Usage??"").Trim();
+  if(ru){
+   usage=usage.Replace(" GB"," ГБ");
+   int pos=usage.IndexOf("Expires ",StringComparison.Ordinal);
+   if(pos>=0){
+    string date=usage.Substring(pos+8);
+    DateTime parsed;
+    if(DateTime.TryParse(date,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out parsed))
+     date=parsed.ToString("d MMM yyyy",System.Globalization.CultureInfo.GetCultureInfo("ru-RU"));
+    usage=usage.Substring(0,pos).TrimEnd()+(pos>0?"   ·   ":"")+"До "+date;
+   }
+  }
+  if(usage!="")parts.Add(usage);
+  if(p.Skipped>0)parts.Add(L("Skipped")+": "+p.Skipped);
+  return string.Join("   ·   ",parts);
+ }
  void ProfileRows(){
-  List("Profiles").ItemsSource=s.Profiles.Select((p,i)=>new{Title=(i==s.Active?"✓   ":"")+p.Name,Details=L(p.Url==""?"Manual":"Subscription")+"   ·   "+L("Servers")+" "+p.Links.Count+"   ·   "+p.Updated+"   "+L(p.Usage)+(p.Skipped>0?"   ·   "+p.Skipped+L(" skipped"):"")}).ToArray();
+  List("Profiles").ItemsSource=s.Profiles.Select((p,i)=>new{Title=(i==s.Active?"✓   ":"")+p.Name,Details=ProfileDetails(p)}).ToArray();
  }
  void Rows(bool reveal=false){
   updating=true;
@@ -92,20 +112,25 @@ partial class App {
   var good=Brush("Good");var muted=Brush("Muted");
   foreach(var row in data){
    int ms;bool known=delays.TryGetValue(Current.Links[row.Index],out ms);
-   row.Tip=known?When(Current.Links[row.Index]):null;row.Delay=known?(ms>0?ms+" ms":L("Failed")):"—";row.Color=known&&ms>0?good:muted;
+   row.Tip=known?When(Current.Links[row.Index]):null;row.Delay=known?(ms>0?ms+(ru?" мс":" ms"):L("Failed")):"—";row.Color=known&&ms>0?good:muted;
   }
   list.ItemsSource=data;list.SelectedIndex=Current==null?-1:Array.FindIndex(data,r=>r.Index==Current.Selected);
   Text("Count",L("Servers")+"  ·  "+data.Length);updating=false;
   if(reveal&&list.SelectedItem!=null)list.ScrollIntoView(list.SelectedItem);
   else if(before!=null)before.ScrollToVerticalOffset(reveal?0:offset);
  }
+ void ProfileActions(){
+  var p=Pick();bool can=p!=null&&!busy&&engine==null;
+  Btn("Use").IsEnabled=Btn("Edit").IsEnabled=Btn("Remove").IsEnabled=can;
+  Btn("Refresh").IsEnabled=can&&p.Url!="";
+ }
  void SelectProfile(int i){
   if(i<0||busy||engine!=null)return;
-  s.Active=i;s.Save();Reload();Page(0);Note("Profile selected.");
+  s.Active=i;s.Save();Reload();Page(0);Note("Connection selected.");
  }
  void Editor(Profile p){
   if(busy||engine!=null)return;Page(1);edit=p;
-  Box("Label").Text=p==null?"Profile "+(s.Profiles.Count+1):p.Name;
+  Box("Label").Text=p==null?L("Connection")+" "+(s.Profiles.Count+1):p.Name;
   Box("Input").Text=p==null?"":p.Url==""?string.Join(Environment.NewLine,p.Links):p.Url;
   Check("Manual").IsChecked=p!=null&&p.Url=="";
   Get<Border>("Editor").Visibility=Visibility.Visible;Box("Input").Focus();
@@ -113,7 +138,7 @@ partial class App {
  }
  void CloseEditor(){Box("Input").Clear();edit=null;Get<Border>("Editor").Visibility=Visibility.Collapsed;}
  async Task<bool> Import(Profile old,string label,string input,bool subscription,bool defer=false){
-  CancelAuto();Lock(true);Note("Reading profile…");
+  CancelAuto();Lock(true);Note("Loading servers…");
   try{
    var p=await Task.Run(()=>Profile.Import(label,input,subscription));
    if(old!=null){
@@ -225,6 +250,8 @@ partial class App {
    config.AddApplications(s.AppProfiles[s.AppIndex].Copy(),true);
   }
   sessionRoute=config.Routes[0].Name;
+  sessionRules=Profile.Json.Serialize(config.Routes[0]);
+  sessionApps=Profile.Json.Serialize(Apps);
   try{
    int ms=await Task.Run(()=>{
     if(Engine.Rules(config).Any(v=>v.StartsWith("PROCESS-NAME,")))Engine.CheckDetection();else Engine.Verify();
@@ -271,12 +298,13 @@ partial class App {
   Btn("Last").Visibility=s.LastServer==""?Visibility.Collapsed:Visibility.Visible;Click("Choose",Choose);Click("Test",()=>Test(false));Click("Fast",()=>Test(true));
   Click("Add",()=>Editor(null));Click("Cancel",CloseEditor);
   Click("Import",async()=>await Import(edit,Box("Label").Text,Box("Input").Text,Check("Manual").IsChecked!=true));
+  List("Profiles").SelectionChanged+=(o,e)=>ProfileActions();
   Click("Use",()=>SelectProfile(List("Profiles").SelectedIndex));
   Click("Edit",()=>{if(Pick()!=null)Editor(Pick());});
   Click("Refresh",async()=>{var p=Pick();if(p==null||p.Url==""){Note("Select a subscription to refresh.");return;}await Import(p,p.Name,p.Url,true);});
   Click("Remove",()=>{
-   var p=Pick();if(p==null||MessageBox.Show(w,L("Remove this profile from v2client?"),L("Remove profile"),MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-   var old=Current;foreach(var item in p.Links)Forget(item);s.Profiles.Remove(p);if(!s.Profiles.Any(profile=>profile.Links.Contains(s.LastServer)))s.LastServer="";s.Active=Math.Max(0,s.Profiles.IndexOf(old));s.Save();CloseEditor();Reload();Note("Profile removed.");
+   var p=Pick();if(p==null||MessageBox.Show(w,L("Remove this connection and its servers?"),L("Remove connection"),MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+   var old=Current;foreach(var item in p.Links)Forget(item);s.Profiles.Remove(p);if(!s.Profiles.Any(profile=>profile.Links.Contains(s.LastServer)))s.LastServer="";s.Active=Math.Max(0,s.Profiles.IndexOf(old));s.Save();CloseEditor();Reload();Note("Connection removed.");
   });
   Box("Search").TextChanged+=(o,e)=>{if(!updating)Rows(true);};
   List("Servers").SelectionChanged+=(o,e)=>{
@@ -291,10 +319,10 @@ partial class App {
    }
    if(row==null)return;Current.Selected=row.Index;Status();try{s.Save();}catch(Exception ex){Error(ex);}
   };
-  Click("All",()=>{Policy(0);DirtyRoute();});Click("Split",()=>{Policy(1);DirtyRoute();});Click("Apply",Routing);Click("Save",SaveSettings);
+  Click("All",()=>{Policy(0);DirtyRoute();});Click("Split",()=>{Policy(1);DirtyRoute();});Click("Save",SaveSettings);
   Box("Block").Text=s.Block;Box("Tunnel").Text=s.Tunnel;Box("Direct").Text=s.Direct;Check("Lan").IsChecked=s.Lan;
   Box("Port").Text=s.Port.ToString();Box("Dns").Text=s.Dns;Check("AutoConnect").IsChecked=s.AutoConnect;Check("AutoRefresh").IsChecked=s.AutoRefresh;Check("Tray").IsChecked=s.Tray;
-  Mode(s.Mode);Policy(s.Policy);Reload();Page(0);InitDesktop();InitView();Note(Current==null?"Add your first profile to connect.":s.Mode==2?"Local proxy only. Choose Settings to route Windows traffic.":"Select a server or choose Fastest to test the profile.");
+  Mode(s.Mode);Policy(s.Policy);Reload();Page(0);InitDesktop();InitView();Note(Current==null?"Add a connection to get started.":s.Mode==2?"Local proxy only. Choose Settings to route Windows traffic.":"Select a server or choose Fastest to test the list.");
  }
  void Render(string dir){
   w.Width=974;w.Height=738;
@@ -323,7 +351,7 @@ partial class App {
    bool synced=false;
    if(s.AutoRefresh&&Current.Url!=""){
     synced=await Import(Current,Current.Name,Current.Url,true,true);
-    if(!synced)Note("Refresh failed. Using the last saved profile.");
+    if(!synced)Note("Refresh failed. Using the saved server list.");
    }
    if(s.AutoConnect&&!closing&&engine==null&&!busy)await ConnectCore();
    if(synced&&!closing)StartAuto(Current);
@@ -331,6 +359,11 @@ partial class App {
   app.Run();
  }
  [System.Runtime.InteropServices.DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr handle,int attribute,ref int value,int size);
+ static string StartupText(string key){
+  bool russian=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru";
+  try{int lang=Settings.Load().Language;if(lang!=0)russian=lang==2;}catch{}
+  return russian?translations[key]:key;
+ }
  [STAThread]static void Main(string[] args){
   int pid;
   if(args.Length>=2&&args[0]=="--updated"&&(!int.TryParse(args[1],out pid)||!WaitAfterUpdate(pid)))return;
@@ -339,14 +372,14 @@ partial class App {
   ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
   bool owner;using(var mutex=new Mutex(true,@"Local\Lumen_764603B0",out owner)){
    if(!owner){
-    if(args.Length==0){try{using(var signal=EventWaitHandle.OpenExisting(@"Local\v2client_Activate"))signal.Set();}catch{MessageBox.Show("Close the previous VPN client before starting v2client.");}}
+    if(args.Length==0){try{using(var signal=EventWaitHandle.OpenExisting(@"Local\v2client_Activate"))signal.Set();}catch{MessageBox.Show(StartupText("Close the previous VPN client before starting v2client."));}}
     return;
    }
    wake=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\v2client_Activate");
    try{new App().Run(args);}
    catch(Exception ex){
     if(args.Length==2&&args[0]=="--preview")File.WriteAllText(Path.Combine(args[1],"failure.txt"),ex.ToString());
-    else MessageBox.Show("v2client stopped ("+ex.GetType().Name+"). Check that the folder is writable and the profile belongs to this Windows account.","v2client");
+    else MessageBox.Show("v2client ("+ex.GetType().Name+")\n"+StartupText("Check folder permissions and use the Windows account that saved these settings."),"v2client");
    }finally{if(args.Length==0||args[0]=="--startup")SystemProxy.Restore();}
   }
  }

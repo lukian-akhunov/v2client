@@ -176,7 +176,7 @@ partial class App {
     var next=await Task.Run(()=>Update.Latest());
     if(closing)return;
     if(next.Version<=Update.Current){available=null;SayUpdate("You have the latest version.");return;}
-    available=next;SayUpdate(L("Update available")+"  ·  "+next.Tag);
+    available=next;SayUpdate("Update available  ·  "+next.Tag);
     if(!auto||!s.AutoUpdate)return;
    }
    SayUpdate("Downloading and verifying…");

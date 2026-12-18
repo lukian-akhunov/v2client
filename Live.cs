@@ -17,12 +17,12 @@ partial class App {
  readonly Stopwatch duration=new Stopwatch();
  Profile cachedProfile;
  ServerRow[] rowCache;
- static string Rate(long bytes){
+ string Rate(long bytes){
   if(bytes<0)return "—";
-  if(bytes<1000)return bytes+" B/s";
+  if(bytes<1000)return bytes+(ru?" Б/с":" B/s");
   double n=bytes;int i=0;
   while(n>=1000&&i<4){i++;n/=1000;}
-  return n.ToString(n<10?"0.##":n<100?"0.#":"0")+" "+new[]{"B/s","KB/s","MB/s","GB/s","TB/s"}[i];
+  return n.ToString(n<10?"0.##":n<100?"0.#":"0")+" "+(ru?new[]{"Б/с","КБ/с","МБ/с","ГБ/с","ТБ/с"}:new[]{"B/s","KB/s","MB/s","GB/s","TB/s"})[i];
  }
  void Frame(long down,long up){
   var elapsed=duration.Elapsed;
@@ -71,7 +71,7 @@ partial class App {
   return (host.Contains(":")?"["+host+"]":host)+":"+node["port"];
  }
  static string TypeName(string type){
-  switch(type){case "ss":return "Shadowsocks";case "hysteria2":return "Hysteria2";case "trojan":return "Trojan";default:return type.ToUpperInvariant();}
+  switch(type){case "vmess":return "VMess";case "wireguard":return "WireGuard";case "anytls":return "AnyTLS";case "ss":return "Shadowsocks";case "hysteria2":return "Hysteria2";case "trojan":return "Trojan";default:return type.ToUpperInvariant();}
  }
  void UpdateEndpoint(){
   var address=Get<TextBlock>("Address");
@@ -80,7 +80,7 @@ partial class App {
    address.Text="";address.ToolTip=null;
    Emoji.Write(Get<TextBlock>("Endpoint"),L("Add a subscription or server to get started."),17);return;
   }
-  var m=Profile.Parse(Link);var protocol=TypeName((string)m["type"]);
+  var m=Profile.Parse(Link,ru);var protocol=TypeName((string)m["type"]);
   string label=(string)m["name"];
   Emoji.Write(Get<TextBlock>("Endpoint"),L(modes[s.Mode])+"   ·   "+label,17);
   string compact=label.Replace(" ","").ToUpperInvariant();
@@ -92,7 +92,7 @@ partial class App {
   if(cachedProfile!=Current||rowCache==null){
    cachedProfile=Current;
    rowCache=Current==null?new ServerRow[0]:Current.Links.Select((link,i)=>{
-    var m=Profile.Parse(link);
+    var m=Profile.Parse(link,ru);
     return new ServerRow{Index=i,Name=(string)m["name"],Type=TypeName((string)m["type"]),Address=Address(m)};
    }).ToArray();
   }

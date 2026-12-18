@@ -15,14 +15,14 @@ using Forms=System.Windows.Forms;
 
 static class Login {
  internal static string Shortcut=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"v2client.lnk");
- public static void Set(bool enabled){
+ public static void Set(bool enabled,string description){
   if(!enabled){if(File.Exists(Shortcut))File.Delete(Shortcut);return;}
   string exe=Assembly.GetExecutingAssembly().Location;
   var shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
   var link=shell.GetType().InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{Shortcut});
   try{
    Action<string,string> set=(name,value)=>link.GetType().InvokeMember(name,BindingFlags.SetProperty,null,link,new object[]{value});
-   set("TargetPath",exe);set("Arguments","--startup");set("WorkingDirectory",Path.GetDirectoryName(exe));set("IconLocation",exe+",0");set("Description","Start v2client at sign-in");
+   set("TargetPath",exe);set("Arguments","--startup");set("WorkingDirectory",Path.GetDirectoryName(exe));set("IconLocation",exe+",0");set("Description",description);
    link.GetType().InvokeMember("Save",BindingFlags.InvokeMethod,null,link,null);
    if(!File.Exists(Shortcut))throw new IOException();
   }finally{Marshal.FinalReleaseComObject(link);Marshal.FinalReleaseComObject(shell);}
@@ -32,7 +32,19 @@ static class Login {
 partial class App {
  bool dark,quit,loadingRoute,ready,routeDirty,networkDirty,testing;
  int page;
- string sessionRoute="";
+ string sessionRoute="",sessionRules="",sessionApps="";
+ string RouteLabel(int index){return index<2?L(s.Routes[index].Name):s.Routes[index].Name;}
+ string AppLabel(int index){return index==0?L("Disabled"):s.AppProfiles[index].Name;}
+ string Sidebar(bool connected){
+  string name=RouteLabel(s.RouteIndex);
+  string label=L("Routing")+"\n"+name;
+  if(!connected)return label;
+  if(sessionRoute!=s.Routes[s.RouteIndex].Name)
+   label+="\n"+L("In use")+": "+(sessionRoute=="Disabled"||sessionRoute=="Default Russia"?L(sessionRoute):sessionRoute);
+  if(sessionRules!=Profile.Json.Serialize(s.Routes[s.RouteIndex])||sessionApps!=Profile.Json.Serialize(Apps))
+   label+="\n"+L("Reconnect to apply");
+  return label;
+ }
  DispatcherTimer persist=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(550)};
  static EventWaitHandle wake;
  [StructLayout(LayoutKind.Sequential)]struct Margins{public int left,right,top,bottom;}
@@ -106,29 +118,28 @@ partial class App {
   s.Save();
  }
  void Labels(){
-  Get<TextBlock>("RouteTitle").Text=s.Routes[s.RouteIndex].Name;
-  Text("SideRoute",L("Routing")+"  ·  "+(engine!=null?sessionRoute:s.Routes[s.RouteIndex].Name));
-  Btn("DeleteRoute").IsEnabled=!Locked;
+  var title=Get<TextBlock>("RouteTitle");
+  title.Text=RouteLabel(s.RouteIndex);title.ToolTip=title.Text;
+  var side=Get<TextBlock>("SideRoute");side.Text=Sidebar(engine!=null);side.ToolTip=side.Text;
+  Visible("EditRoute",!Locked);Visible("CopyRoute",!Off);
+  Btn("RouteMore").ToolTip=L("More actions");
   Visible("PresetHint",s.RouteIndex==1);
   Text("PresetHint","Built-in profile. Choose Duplicate to edit a copy.");
-  foreach(string key in "RouteName Direct Block Tunnel SiteUrl IpUrl Remote Domestic Hosts".Split())Box(key).IsReadOnly=Locked;
-  foreach(string key in "Apply All Split Order Strategy Lan Fake Daily".Split())Get<FrameworkElement>(key).IsEnabled=!Locked;
-  Btn("ExportRoute").IsEnabled=!Off;
+  foreach(string key in "Direct Block Tunnel SiteUrl IpUrl Remote Domestic Hosts".Split())Box(key).IsReadOnly=Locked;
+  foreach(string key in "All Split Order Strategy Lan Fake Daily".Split())Get<FrameworkElement>(key).IsEnabled=!Locked;
   Get<FrameworkElement>("EditRules").Visibility=Off?Visibility.Collapsed:Visibility.Visible;
   Get<FrameworkElement>("OffMessage").Visibility=Off?Visibility.Visible:Visibility.Collapsed;
   if(page==4)AppRows();
  }
  void LoadRoute(int idx){
   loadingRoute=true;
-  s.UseRoute(idx);Box("RouteName").Text=s.Routes[idx].Name;Policy(s.Policy);
+  s.UseRoute(idx);Policy(s.Policy);
   Box("Direct").Text=s.Direct;Box("Block").Text=s.Block;Box("Tunnel").Text=s.Tunnel;Check("Lan").IsChecked=s.Lan;
   LoadAdvanced(s.Routes[idx]);Labels();loadingRoute=false;routeDirty=false;
  }
  void Routing(){
   if(Locked){routeDirty=false;return;}
-  string name=Box("RouteName").Text.Trim();
-  if(name.Length==0||name.Equals("Disabled",StringComparison.OrdinalIgnoreCase)||s.Routes.Where((item,i)=>i!=s.RouteIndex).Any(item=>String.Equals(item.Name,name,StringComparison.OrdinalIgnoreCase)))throw new ApplicationException("Enter a unique routing profile name.");
-  var r=ReadAdvanced();r.Name=name;r.Block=Box("Block").Text;r.Direct=Box("Direct").Text;r.Tunnel=Box("Tunnel").Text;
+  var r=ReadAdvanced();r.Block=Box("Block").Text;r.Direct=Box("Direct").Text;r.Tunnel=Box("Tunnel").Text;
   r.Lan=Check("Lan").IsChecked==true;r.Policy=policy;
   if(ApplicationProfile.ContainsApps(r))throw new ApplicationException("Add EXE rules under Applications.");
   Geo.Validate(r);s.Routes[s.RouteIndex]=r;
@@ -139,14 +150,7 @@ partial class App {
   if(routeDirty)Routing();
   LoadRoute(idx);Get<ScrollViewer>("P2").ScrollToTop();Get<ScrollViewer>("P4").ScrollToTop();s.Save();Note(engine==null?"Routing profile selected.":"Profile selected. Reconnect to apply it.");
  }
- void MakeRoute(bool copy){
-  if(routeDirty)Routing();
-  string stem=copy?s.Routes[s.RouteIndex].Name:"Profile";if(stem.Length>44)stem=stem.Substring(0,44);
-  int id=1;string name;do{name=stem+" "+id++;}while(s.Routes.Any(r=>r.Name.Equals(name,StringComparison.OrdinalIgnoreCase)));
-  while(s.Routes.Any(r=>r.Name.Equals(name,StringComparison.OrdinalIgnoreCase)))name=stem+" "+id++;
-  var route=copy?s.Routes[s.RouteIndex].Copy():new RouteSet();
-  route.Disabled=false;route.Name=name;s.Routes.Add(route);ChangeRoute(s.Routes.Count-1);Box("RouteName").Focus();Box("RouteName").SelectAll();
- }
+ void MakeRoute(bool copy){EditName(false,copy?"copy":"new");}
  void Menu(Button anchor,string[] options,int selected,Action<int> choose){
   var popup=new ContextMenu{Style=(Style)w.FindResource(typeof(ContextMenu)),PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,Background=Brush("Base"),Foreground=Brush("Ink"),BorderBrush=Brush("Line"),MinWidth=anchor.ActualWidth};
   for(int i=0;i<options.Length;i++){
@@ -173,15 +177,14 @@ partial class App {
   Check("StartHidden").IsChecked=s.StartHidden;Check("CloseTray").IsChecked=s.CloseToTray;Check("Startup").IsChecked=File.Exists(Login.Shortcut);
   foreach(string n in "StartHidden Tray AutoRefresh AutoConnect CloseTray".Split())Check(n).Click+=(o,e)=>Preferences();
   Check("Startup").Click+=(o,e)=>{
-   try{Login.Set(Check("Startup").IsChecked==true);Note("Windows sign-in preference saved.");}
+   try{Login.Set(Check("Startup").IsChecked==true,L("Start v2client at sign-in"));Note("Windows sign-in preference saved.");}
    catch{Check("Startup").IsChecked=File.Exists(Login.Shortcut);Note("Windows could not update the Startup shortcut.");}
   };
   Click("Routes",()=>RouteMenu("Routes"));
   Click("NewRoute",()=>MakeRoute(false));Click("CopyRoute",()=>MakeRoute(true));
-  Click("DeleteRoute",()=>{
-   if(!Locked)OpenSheet("delete");
-  });
-  foreach(string n in "Direct Tunnel Block RouteName".Split())Box(n).TextChanged+=(o,e)=>DirtyRoute();
+  Click("EditRoute",()=>EditName(false,"rename"));
+  Click("RouteMore",()=>MoreActions(false));
+  foreach(string n in "Direct Tunnel Block".Split())Box(n).TextChanged+=(o,e)=>DirtyRoute();
   Check("Lan").Click+=(o,e)=>DirtyRoute();
   foreach(string n in "Port Dns".Split())Box(n).TextChanged+=(o,e)=>{networkDirty=true;RequestSave();};
   for(int j=0;j<3;j++){

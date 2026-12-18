@@ -18,13 +18,14 @@ partial class App {
   if(!ru||string.IsNullOrEmpty(value))return value;
   string result;
   if(translations.TryGetValue(value,out result))return result;
+  if(value.StartsWith("Update available  ·  "))return value.Replace("Update available",translations["Update available"]);
   if(value.StartsWith("Saved "))return "Сохранено "+value.Substring(6);
   if(value.StartsWith("Copied "))return value.Replace("Copied ","Скопировано ").Replace(". Paste it under Rules.",". Вставьте в правила.");
   if(value.StartsWith("HTTP / SOCKS5 listening on "))return value.Replace("listening on","на");
   if(value.StartsWith("Operation failed ("))return "Ошибка операции. Проверьте настройки и права на папку.";
   if(value.StartsWith("Missing category "))return value.Replace("Missing category ","Нет категории ").Replace(". Check the rule or update the files.",". Проверьте правило или обновите файлы.");
   if(value.StartsWith("Tested "))return value.Replace("Tested ","Проверено ").Replace(" of "," из ").Replace(" servers"," ");
-  if(char.IsDigit(value[0]))return value.Replace(" of "," из ").Replace(" passed HTTPS checks."," прошли проверку HTTPS.").Replace(" Fastest server selected."," Выбран самый быстрый сервер.").Replace(" servers saved."," — серверов сохранено.").Replace(" Skipped "," Пропущено: ").Replace(" unsupported or malformed entries.",".").Replace(" unsupported server(s) skipped. Other servers remain available."," — пропущено неподдерживаемых серверов.").Replace(" Expires "," До ");
+  if(char.IsDigit(value[0]))return value.Replace(" of "," из ").Replace(" passed HTTPS checks."," прошли проверку HTTPS.").Replace(" Fastest server selected."," Выбран самый быстрый сервер.").Replace(" servers saved."," — сохранено серверов.").Replace(" Skipped ", " Пропущено: ").Replace(" unsupported or malformed entries.",".").Replace(" unsupported server(s) skipped. Other servers remain available."," — пропущено неподдерживаемых серверов.").Replace(" Expires "," До ");
   return value;
  }
  void InitLanguage(){
@@ -40,25 +41,25 @@ partial class App {
   }
  }
  void Language(int i){
-  s.Language=i;Resources();UpdateLabels();
+  s.Language=i;Resources();rowCache=null;UpdateLabels();
   Text("DetectionStatus","Local EXE detection test");int index=List("Profiles").SelectedIndex;
   ProfileRows();List("Profiles").SelectedIndex=index;
-  if(Current==null)Get<TextBlock>("Active").Text=L("Add a profile");
+  if(Current==null)Get<TextBlock>("Active").Text=L("Add a connection");
   Mode(mode);SetPriority(order,strategy);Labels();Rows();
   if(!busy)Status();else{UpdateEndpoint();CardDelay();Text("State",navigating?(engine==null?"Connecting…":"Switching…"):engine==null?"Disconnected":"Connected");}
   if(tray!=null){
    var menu=tray.ContextMenuStrip.Items;menu[0].Text=L("Open v2client");menu[menu.Count-1].Text=L("Quit");
   }
   for(int j=0;j<3;j++)Toggle("Lang"+j,j==i);
-  Text("Heading",new[]{"Home","Profiles","Routing","Settings","Applications"}[page]);
+  Text("Heading",new[]{"Home","Connections","Routing","Settings","Applications"}[page]);
   Note("Changes save automatically.");s.Save();
  }
  const string catalog=@"
 Settings|Настройки
 Home|Главная
-Profiles|Профили
+Connections|Подключения
 Routing|Маршрутизация
-＋  Add profile|＋  Добавить профиль
+＋  Add connection|＋  Добавить подключение
 Connect|Подключить
 Disconnect|Отключить
 Connected|Подключено
@@ -70,15 +71,15 @@ Session|Сеанс
 ↑  Upload speed|↑  Отдача
 Live rate across traffic handled by v2client, in bytes per second.|Текущая скорость трафика через v2client в байтах в секунду.
 Test latency|Проверить пинг
-Fastest|Быстрейший
+Fastest|Самый быстрый
 Last used|Последний
 Filter by name, address or protocol|Поиск по названию, адресу или протоколу
 Filter|Поиск
-Profile name|Имя профиля
+Connection name|Название подключения
 Use individual server links instead of an HTTPS subscription|Добавить отдельные ссылки на серверы
-Save profile|Сохранить профиль
+Save connection|Сохранить подключение
 Cancel|Отмена
-Use profile|Выбрать
+Select|Выбрать
 Refresh|Обновить
 Edit|Изменить
 Remove|Удалить
@@ -146,16 +147,16 @@ No checks yet|Проверок пока не было
 Last HTTPS check|Последняя проверка HTTPS
 Clipboard unavailable. Try again.|Буфер обмена недоступен. Попробуйте ещё раз.
 Network request failed. Check the URL, certificate and connection.|Ошибка сети. Проверьте адрес, сертификат и подключение.
-Select another server to switch. Profile and network changes require disconnecting.|Нажмите на сервер для переключения. Для смены профиля или настроек сети отключитесь.
+Switch servers here. Disconnect before changing connections or network settings.|Можно сменить сервер. Для выбора другого подключения или изменения настроек сети отключите VPN.
 Local proxy only. Choose Settings to route Windows traffic.|Работает локальный прокси. Режим можно изменить в настройках.
-Select a server or choose Fastest to test the profile.|Выберите сервер или нажмите «Быстрейший».
-Select a profile to manage its servers.|Выберите профиль для управления серверами.
+Select a server or choose Fastest to test the list.|Выберите сервер или нажмите «Самый быстрый».
+Manage subscriptions and individual server links here.|Здесь можно добавлять подписки и отдельные серверы.
 Valid routing changes save automatically.|Корректные правила сохраняются автоматически.
 Changes save automatically.|Изменения сохраняются автоматически.
-Add a profile|Добавить профиль
-Profile selected.|Профиль выбран.
+Add a connection|Добавить подключение
+Connection selected.|Подключение выбрано.
 Paste an HTTPS subscription, or select individual links and paste one per line.|Вставьте HTTPS-ссылку на подписку или добавьте отдельные ссылки по одной в строке.
-Reading profile…|Загрузка профиля…
+Loading servers…|Загрузка серверов…
 The last connected server is no longer available.|Последний сервер больше недоступен.
 Testing HTTPS through each server…|Проверка HTTPS через каждый сервер…
 Checking the new server. Your current server is still active.|Проверка нового сервера. Текущий пока активен.
@@ -178,10 +179,10 @@ Use a port between 1024 and 65535.|Укажите порт от 1024 до 65535.
 Enter a valid HTTPS DNS endpoint.|Укажите корректный HTTPS-адрес DNS.
 Settings saved.|Настройки сохранены.
 Connection mode saved.|Режим подключения сохранён.
-Remove this profile from v2client?|Удалить профиль из v2client?
-Remove profile|Удаление профиля
-Add your first profile to connect.|Для подключения добавьте первый профиль.
-Refresh failed. Using the last saved profile.|Не удалось обновить подписку. Используется сохранённый профиль.
+Remove this connection and its servers?|Удалить подключение и его серверы?
+Remove connection|Удаление подключения
+Add a connection to get started.|Добавьте подписку или отдельный сервер.
+Refresh failed. Using the saved server list.|Не удалось обновить подписку. Используется сохранённый список серверов.
 Select a subscription to refresh.|Выберите подписку для обновления.
 Disconnected.|Соединение закрыто.
 Enter a unique routing profile name.|Укажите уникальное имя профиля маршрутизации.
@@ -207,7 +208,7 @@ Paste an Incy routing JSON object. Review the geo URLs before connecting.|Вст
 Import profile|Импортировать
 Could not parse this routing JSON.|Не удалось прочитать JSON маршрутизации.
 No local files. Download before using geo categories.|Загрузите файлы для использования геоданных.
-Enter a profile name of 1–64 characters.|Укажите имя профиля длиной от 1 до 64 символов.
+Enter a connection name of 1–64 characters.|Укажите название подключения длиной от 1 до 64 символов.
 Enter an HTTPS subscription URL.|Укажите HTTPS-адрес подписки.
 Subscription did not return HTTP 200.|Сервер подписки не вернул HTTP 200.
 Subscription exceeds 2 MiB.|Подписка превышает 2 МиБ.
@@ -299,5 +300,29 @@ Apps follow Routing. Choose New to set rules for individual apps.|Действу
 Enter a unique application profile name.|Укажите уникальное имя профиля приложений.
 Delete this application profile?|Удалить этот профиль приложений?
 App rules imported separately. Select them in Applications.|Правила EXE импортированы отдельно. Выберите их в разделе «Приложения».
+Manual|Отдельные ссылки
+Subscription|Подписка
+Skipped|Пропущено
+Connection removed.|Подключение удалено.
+Connection|Подключение
+Disabled|Отключено
+Default Russia|Россия по умолчанию
+In use|Сейчас
+Reconnect to apply|Переподключитесь для применения
+More actions|Другие действия
+Duplicate profile|Копия профиля
+Rename profile|Переименовать профиль
+Start v2client at sign-in|Запускать v2client при входе в систему
+AsIs|Без разрешения имён
+IPIfNonMatch|Если домен не совпал
+IPOnDemand|По запросу
+Resize Input field|Изменить высоту поля ввода
+Resize Block field|Изменить высоту поля блокировки
+Resize Tunnel field|Изменить высоту поля VPN
+Resize Direct field|Изменить высоту поля прямых подключений
+Resize Hosts field|Изменить высоту поля замены адресов
+Close the previous VPN client before starting v2client.|Закройте предыдущий VPN-клиент перед запуском v2client.
+Check folder permissions and use the Windows account that saved these settings.|Проверьте права на запись и войдите в учётную запись Windows, в которой сохранены настройки.
+Profile name|Имя профиля
 ";
 }

@@ -1,20 +1,31 @@
 # v2client
 
-A VPN client that feels at home on Windows 11. It follows your light or dark theme, picks up the tint of your wallpaper with Mica, and stays in the system tray when you close the window.
+A lightweight VPN and proxy client for Windows 11 x64 built with WPF and [Mihomo](https://github.com/MetaCubeX/mihomo). Import a subscription or individual server links, then route traffic by application, domain or IP range.
 
-**[Download for Windows 11 x64](https://github.com/lukian-akhunov/v2client/releases/latest/download/v2client-Windows-x64.zip)** · [User guide](Guide.md) · [Release notes](https://github.com/lukian-akhunov/v2client/releases)
+**[Download for Windows 11 x64](https://github.com/lukian-akhunov/v2client/releases/latest/download/v2client-Windows-x64.zip)** · [User guide](Guide.md) · [Releases](https://github.com/lukian-akhunov/v2client/releases)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/home-dark.png">
-  <img alt="v2client on Windows 11 with a sample server list and the Connect button" src="screenshots/home-light.png" width="960">
-</picture>
+## Features
 
-[Light theme](screenshots/home-light.png) · [Dark theme](screenshots/home-dark.png) · [Routing](screenshots/routing.png) · [Applications](screenshots/applications.png)
+- **Protocols** — VLESS with REALITY, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard and [more](Guide.md#connections).
+- **Connection modes** — Windows system proxy, TUN or a local HTTP and SOCKS5 proxy.
+- **Split tunneling** — Send traffic through the VPN, connect directly or block it. Switch application rules independently of domain and IP rules.
+- **Routing** — GeoSite and GeoIP lists, DNS over HTTPS, host overrides and JSON import and export.
+- **Server selection** — Test latency across a subscription or switch servers during a session.
+- **Windows integration** — Portable x64 build, English and Russian UI, tray controls and signed updates.
 
-## First connection
+## Screenshots
 
-Extract the ZIP and open `v2client.exe`. Choose **Add profile**, paste your own subscription or server links, then pick a server and click **Connect**. You can also choose **Fastest** to let v2client pick one.
+<p>
+  <img src="screenshots/home-light.png" width="49%" alt="Server selection and latency controls in light mode">
+  <img src="screenshots/home-dark.png" width="49%" alt="Server selection and latency controls in dark mode">
+  <img src="screenshots/routing.png" width="49%" alt="Routing rules for domains and IP ranges">
+  <img src="screenshots/applications.png" width="49%" alt="Separate VPN and direct routes for individual applications">
+</p>
 
-Keep your browser on the VPN and let games connect directly. **Applications** and **Routing** have separate profiles, so you can switch app rules without changing your site list. The interface is available in English and Russian.
+## Quick start
 
-[Upgrading from 2.6?](Guide.md#updates) · [Build from source](Guide.md#source-and-build)
+Extract the ZIP to a writable folder and run `v2client.exe`. Under **Connections**, choose **Add connection** and enter your own HTTPS subscription or server links. Select a server on **Home** and click **Connect**.
+
+System proxy is the default. For apps that ignore the Windows proxy, choose TUN in **Settings**. TUN requires administrator rights.
+
+[Build from source](Guide.md#source-and-build) · [Updates](Guide.md#updates)

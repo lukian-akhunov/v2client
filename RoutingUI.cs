@@ -15,20 +15,57 @@ partial class App {
  bool AppsOff{get{return s.AppIndex==0;}}
  ApplicationProfile Apps{get{return s.AppProfiles[s.AppIndex];}}
  void SelectApps(int index){
-  s.AppIndex=index;s.Save();AppRows();Get<ScrollViewer>("P4").ScrollToTop();
+  s.AppIndex=index;s.Save();Labels();Get<ScrollViewer>("P4").ScrollToTop();
   Note(engine==null?"Profile saved.":"Changes apply after reconnecting.");
  }
- void MakeApps(bool copy){
-  var p=copy?Apps.Copy():new ApplicationProfile{Name=L("New profile")};
-  s.AddApplications(p,true);SelectApps(s.AppIndex);
-  Box("AppRename").Focus();Box("AppRename").SelectAll();
+ void MoreActions(bool apps){
+  var labels=new List<string>();
+  var kinds=new List<string>();
+  if(!apps){
+   labels.Add(L("Import"));kinds.Add("import");
+   if(!Off){labels.Add(L("Export"));kinds.Add("export");}
+  }
+  if(apps?!AppsOff:!Locked){labels.Add(L("Delete profile"));kinds.Add(apps?"deleteApps":"delete");}
+  Menu(Btn(apps?"AppMore":"RouteMore"),labels.ToArray(),-1,i=>OpenSheet(kinds[i]));
  }
- void RenameApps(){
-  if(AppsOff)return;
-  string name=Box("AppRename").Text.Trim();
-  if(name==""||s.AppProfiles.Any(p=>p!=Apps&&p.Name.Equals(name,StringComparison.OrdinalIgnoreCase)))
-   throw new ApplicationException("Enter a unique application profile name.");
-  Apps.Name=name;s.Save();AppRows();Note("Profile saved.");
+ bool namingApps;
+ string nameAction;
+ bool NameTaken(string name){
+  if(!namingApps&&(name.Equals("Россия по умолчанию",StringComparison.OrdinalIgnoreCase)||name.Equals("Default",StringComparison.OrdinalIgnoreCase)))return true;
+  if(name.Equals("Disabled",StringComparison.OrdinalIgnoreCase)||name.Equals("Отключено",StringComparison.OrdinalIgnoreCase))return true;
+  return namingApps?s.AppProfiles.Any(p=>(nameAction!="rename"||p!=Apps)&&p.Name.Equals(name,StringComparison.OrdinalIgnoreCase)):
+   s.Routes.Any(p=>(nameAction!="rename"||p!=s.Routes[s.RouteIndex])&&p.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
+ }
+ void EditName(bool apps,string action){
+  if(sheet!=null||action=="rename"&&(apps?AppsOff:Locked))return;
+  if(!apps&&routeDirty)Routing();
+  namingApps=apps;nameAction=action;
+  string name=action=="new"?L("New profile"):apps?Apps.Name:s.Routes[s.RouteIndex].Name;
+  if(!apps&&action=="copy"&&s.RouteIndex==1)name=RouteLabel(1);
+  string stem=name.Substring(0,Math.Min(48,name.Length));
+  int id=2;
+  if(action!="rename")while(NameTaken(name))name=stem+" "+id++;
+  sheet="name";
+  foreach(string key in "AppSearch Processes Choices RouteJson SheetFile".Split())Visible(key,false);
+  Text("SheetTitle",action=="new"?"New profile":action=="copy"?"Duplicate profile":"Rename profile");
+  Text("SheetHint","Profile name");Text("SheetStatus","");
+  Btn("SheetGo").Content=L("Save");Btn("SheetCancel").Content=L("Cancel");
+  var input=Box("ProfileNameInput");input.Text=name;
+  Visible("ProfileNameInput",true);VisibleOwner(false);Visible("Sheet",true);input.Focus();input.SelectAll();
+ }
+ void CommitName(){
+  string name=Box("ProfileNameInput").Text.Trim();
+  if(name==""||NameTaken(name))throw new ApplicationException(namingApps?"Enter a unique application profile name.":"Enter a unique routing profile name.");
+  if(nameAction=="rename"){
+   if(namingApps)Apps.Name=name;else s.Routes[s.RouteIndex].Name=name;
+   s.Save();Labels();Note("Profile saved.");
+  }else if(namingApps){
+   var p=nameAction=="copy"?Apps.Copy():new ApplicationProfile();
+   p.Name=name;s.AddApplications(p,true);SelectApps(s.AppIndex);
+  }else{
+   var r=nameAction=="copy"?s.Routes[s.RouteIndex].Copy():new RouteSet();
+   r.Name=name;r.Disabled=false;s.Routes.Add(r);ChangeRoute(s.Routes.Count-1);
+  }
  }
  bool Off{get{return s.Routes[s.RouteIndex].Disabled;}}
  string sheet;
@@ -43,18 +80,17 @@ partial class App {
   return !reserved.Contains(name)&&Regex.IsMatch(name,@"^[\w. ()+&@#\x27-]+\.exe$",RegexOptions.IgnoreCase);
  }
  void RouteMenu(string name){
-  Menu(Btn(name),s.Routes.Select(x=>x.Name).ToArray(),s.RouteIndex,ChangeRoute);
+  Menu(Btn(name),s.Routes.Select((x,i)=>RouteLabel(i)).ToArray(),s.RouteIndex,ChangeRoute);
  }
  void InitRoutingUI(){
   Box("RouteJson").TextChanged+=(o,e)=>Text("SheetStatus","");
-  Click("ExportRoute",()=>OpenSheet("export"));
-  Click("AppProfile",()=>Menu(Btn("AppProfile"),s.AppProfiles.Select(p=>p.Name).ToArray(),s.AppIndex,SelectApps));
-  Click("AppNew",()=>MakeApps(false));Click("AppCopy",()=>MakeApps(true));
-  Click("AppDelete",()=>OpenSheet("deleteApps"));Click("AppSave",RenameApps);
-  Box("AppRename").KeyDown+=(o,e)=>{if(e.Key==Key.Enter){e.Handled=true;try{RenameApps();}catch(Exception ex){Error(ex);}}};
+  Click("AppProfile",()=>Menu(Btn("AppProfile"),s.AppProfiles.Select((p,i)=>AppLabel(i)).ToArray(),s.AppIndex,SelectApps));
+  Click("AppNew",()=>EditName(true,"new"));Click("AppCopy",()=>EditName(true,"copy"));
+  Click("EditApps",()=>EditName(true,"rename"));Click("AppMore",()=>MoreActions(true));
+  Box("ProfileNameInput").KeyDown+=(o,e)=>{if(e.Key==Key.Enter){e.Handled=true;SheetGo();}};
   Click("Running",()=>OpenSheet("apps"));
   Click("Browse",()=>{
-   var dlg=new OpenFileDialog{Filter="Windows (*.exe)|*.exe",Multiselect=true,CheckFileExists=true};
+   var dlg=new OpenFileDialog{Filter="EXE (*.exe)|*.exe",Multiselect=true,CheckFileExists=true};
    if(dlg.ShowDialog(w)==true)OpenSheet("files",dlg.SafeFileNames);
   });
   Click("SheetCancel",CloseSheet);Click("SheetGo",SheetGo);Click("SheetFile",SheetFile);
@@ -90,9 +126,9 @@ partial class App {
  }
  void AppRows(){
   if(page!=4)return;
-  Get<TextBlock>("AppName").Text=Apps.Name;
-  Box("AppRename").Text=Apps.Name;
-  Visible("AppEdit",!AppsOff);
+  var title=Get<TextBlock>("AppName");title.Text=AppLabel(s.AppIndex);title.ToolTip=title.Text;
+  Visible("EditApps",!AppsOff);Visible("AppCopy",!AppsOff);Visible("AppMore",!AppsOff);
+  Btn("AppMore").ToolTip=L("More actions");
   Text("AppTitle",AppsOff?"Application rules are disabled":"App rules");
   Text("AppHint",AppsOff?"Apps follow Routing. Choose New to set rules for individual apps.":"Rules match the executable name and take priority over site and IP rules. Use TUN for apps that ignore the system proxy.");
   Visible("AppCommands",!AppsOff);
@@ -127,7 +163,7 @@ partial class App {
   var previous=Apps;
   s.AppProfiles[s.AppIndex]=next;
   try{s.Save();}catch{s.AppProfiles[s.AppIndex]=previous;throw;}
-  AppRows();Note(engine==null?"Profile saved.":"Changes apply after reconnecting.");
+  Labels();Note(engine==null?"Profile saved.":"Changes apply after reconnecting.");
  }
  void Visible(string name,bool value){Get<FrameworkElement>(name).Visibility=value?Visibility.Visible:Visibility.Collapsed;}
  public class RouteFile {public string Format;public RouteSet Route;}
@@ -171,7 +207,7 @@ partial class App {
  }
  void VisibleOwner(bool on){Get<FrameworkElement>("Rail").IsEnabled=Get<FrameworkElement>("MainPane").IsEnabled=on;}
  void CloseSheet(){
-  Visible("Sheet",false);VisibleOwner(true);sheet=null;ScheduleInstall();Box("RouteJson").Clear();
+  Visible("ProfileNameInput",false);Visible("Sheet",false);VisibleOwner(true);sheet=null;ScheduleInstall();Box("RouteJson").Clear();
   processNames=new string[0];pickedApps.Clear();FilterApps();Btn("N"+page).Focus();
  }
  void SheetFile(){
@@ -191,6 +227,7 @@ partial class App {
  }
  void SheetGo(){
   try{
+   if(sheet=="name"){CommitName();CloseSheet();return;}
    if(sheet=="export"){Clipboard.SetText(Box("RouteJson").Text);Text("SheetStatus","Profile copied.");return;}
    if(sheet=="import"){
     var r=ParseRoute(Box("RouteJson").Text);string stem=r.Name.Substring(0,Math.Min(45,r.Name.Length));int i=2;

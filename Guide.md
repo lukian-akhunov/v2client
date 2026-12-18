@@ -1,14 +1,14 @@
-# v2client 2.8 for Windows 11
+# v2client 2.8.1 for Windows 11
 
 Extract the ZIP to a writable folder and keep `v2client.exe` next to `mihomo.exe`. You need Windows 11 x64, .NET Framework 4.8 and your own subscription or server links.
 
 ## First connection
 
-1. Open **v2client.exe** and choose **Add profile**. Name the profile, paste your HTTPS subscription or individual links, then select **Save profile**.
-2. Pick a server or choose **Fastest**. It tests the current profile once and selects the server with the lowest latency.
+1. Open **v2client.exe** and choose **Add connection**. Name the connection, paste your HTTPS subscription or individual links, then select **Save connection**.
+2. Pick a server or choose **Fastest**. It tests the current server list once and selects the server with the lowest latency.
 3. Click **Connect**. The default is **System proxy**. To change it, open **Settings** and save a different [connection mode](#connection-modes).
 
-**Test latency** checks the list without switching servers. Each profile remembers your selection. While disconnected, **Last used** restores the last server that worked.
+**Test latency** checks the list without switching servers. Each connection remembers your selection. While disconnected, **Last used** restores the last server that worked.
 
 Closing the window sends v2client to the tray by default. Click the tray icon to reopen it, or right-click and choose **Quit** to disconnect and exit.
 
@@ -24,7 +24,7 @@ The updater verifies the RSA signature on `update.txt` and compares the ZIP's SH
 
 Search by name, country, protocol, address or port. The address shown is the server endpoint. Your public exit IP may differ. Copying the address omits the port. Hover over a latency result to see when it was measured.
 
-Select another server in the same profile to switch while connected. v2client checks it over HTTPS first. If the check fails, you stay on the original server. A successful switch keeps your port, session counters and routing rules. Apps using the previous server may briefly reconnect. Direct connections stay open.
+Select another server in the same connection to switch while connected. v2client checks it over HTTPS first. If the check fails, you stay on the original server. A successful switch keeps your port, session counters and routing rules. Apps using the previous server may briefly reconnect. Direct connections stay open.
 
 **Download speed** and **Upload speed** show traffic handled by the engine, including direct routes and tests. They refresh about once a second while Home is visible. A dash means the next sample is pending. Session time keeps running in the background.
 
@@ -53,19 +53,19 @@ Under **Settings**, choose Windows default, English or Russian for the interface
 
 Local and system modes expose an unauthenticated loopback port to other programs on this PC. Use the client on a trusted machine. The Connected status reflects a running engine and successful initial relay check. It cannot certify every app's path. **There is no kill switch.** Normal traffic can resume on disconnect or failure.
 
-## Profiles
+## Connections
 
-Use **Profiles** to select, edit, refresh or remove an entry. To import individual servers, choose **Add profile**, select individual links and paste one URI per line. A subscription may return plain text or Base64-encoded links. Refresh is manual or optional on launch for the active subscription. It contacts the subscription host directly. A failed refresh keeps the previous profile. A partially supported list imports the recognized entries and reports a skipped count. Check that count before relying on an updated profile.
+Use **Connections** to select, edit, refresh or remove an entry. To import individual servers, choose **Add connection**, select individual links and paste one URI per line. A subscription may return plain text or Base64-encoded links. Refresh is manual or optional on launch for the active subscription. It contacts the subscription host directly. A failed refresh keeps the previous server list. A partially supported list imports the recognized entries and reports a skipped count. Check that count before relying on an updated list.
 
 Supported inputs include common VLESS, VMess, Trojan, Shadowsocks, ShadowsocksR, Hysteria, Hysteria2, TUIC, AnyTLS, HTTP(S), SOCKS5 and WireGuard links. WireGuard expects a private key in the URI user information, a publickey parameter and address. Optional fields and transports differ between providers. Links explicitly requesting insecure TLS may be rejected. Use trusted providers. Arbitrary Clash YAML, sing-box or Xray JSON, QR import and complete feature compatibility with other clients are outside this build.
 
-For REALITY, the app defaults to hybrid key exchange support unless explicitly disabled. It uses Chrome for a requested Edge fingerprint for compatibility. Profile labels are provided by the subscription. The protocol column reflects the parsed URI scheme. Country flags appear next to their country names.
+For REALITY, the app defaults to hybrid key exchange support unless explicitly disabled. It uses Chrome for a requested Edge fingerprint for compatibility. Server names are provided by the subscription. The protocol column reflects the parsed URI scheme. Country flags appear next to their country names.
 
 ## Routing
 
 Drag the lower-right corner of a rule field to resize it. Double-click to reset. Field heights are shared across routing profiles.
 
-Use **New** for an empty routing profile or **Duplicate** to copy the current rules. Edit its name and use the selector at the top to switch. Valid changes save automatically after a short pause. **Save** checks them immediately. The selected routing profile applies to all server profiles. Changes made while connected take effect on reconnect. Invalid entries are not committed.
+Use **New** for an empty routing profile or **Duplicate** to copy the current rules. Choose **Edit** to rename a custom profile. Use **•••** for import, export and removal. Valid rule changes save automatically. The sidebar shows the selected routing profile. If the current session is using different rules, reconnect to apply the changes. Invalid entries are not committed.
 
 ### Routing profiles and applications
 
@@ -93,11 +93,11 @@ Select **Default Russia** in the top-left routing selector to use the supplied p
 
 The first matching rule wins. Default priority is block, proxy, direct. A domain matches itself and subdomains. Use full:example.com for exact names, geosite:youtube for a site group, and geoip:direct for an address group. Application matching depends on process detection and is best suited to TUN.
 
-To send only certain sites through the VPN, choose **Direct** as the default and put those domains in **Through VPN**. To proxy everything except selected destinations, choose **Through VPN** and add exceptions in **Direct**. Click **Save**. These rules only affect traffic that reaches the engine. A direct default can send most traffic outside the VPN even while the status says Connected.
+To send only certain sites through the VPN, choose **Direct** as the default and put those domains in **Through VPN**. To proxy everything except selected destinations, choose **Through VPN** and add exceptions in **Direct**. These rules only affect traffic that reaches the engine. A direct default can send most traffic outside the VPN even while the status says Connected.
 
 ## Storage and recovery
 
-Data\profiles.dat is encrypted using Windows DPAPI for the current Windows user. It holds subscription credentials, cached links and settings. To share the app, send the original clean distribution ZIP. Do not copy a used installation or its Data folder to another device. Processes running as the same Windows account can decrypt it. Editing a profile reveals its URL or links. Engine configuration goes over a pipe. v2client verifies the bundled engine's SHA-256 before use. Latency checks contact Google gstatic through each tested server, with Cloudflare as a fallback. Live rate monitoring stops when the Home screen is hidden.
+Data\profiles.dat is encrypted using Windows DPAPI for the current Windows user. It holds subscription credentials, cached links and settings. To share the app, send the original clean distribution ZIP. Do not copy a used installation or its Data folder to another device. Processes running as the same Windows account can decrypt it. Editing a connection reveals its URL or links. Engine configuration goes over a pipe. v2client verifies the bundled engine's SHA-256 before use. Latency checks contact Google gstatic through each tested server, with Cloudflare as a fallback. Live rate monitoring stops when the Home screen is hidden.
 
 If a port is busy, choose another in Settings. If the Windows proxy remains set after an interruption, reopen the same copy of v2client to trigger recovery. If necessary, inspect Windows Settings → Network & internet → Proxy and restore your previous proxy. Do not delete the Data folder during an active connection. The app attempts to remove TUN on disconnect. Confirm routes and DNS after any abnormal shutdown.
 
@@ -105,7 +105,7 @@ If a port is busy, choose another in Settings. If the Windows proxy remains set 
 
 Run `.\Build.ps1` from the repository root or the ZIP's `Source` folder. The output is `..\v2client.exe`. Place the engine next to it as `mihomo.exe`. The client checks its SHA-256 against the value in `Engine.cs`.
 
-For offline tests, run `.\Build.ps1 -Test` and then `..\Checks.exe --formats`. For live HTTP and SOCKS5 tests, pass an empty test folder to `..\Checks.exe` and supply the subscription URL on standard input. Keep the encrypted test profile private.
+For offline tests, run `.\Build.ps1 -Test` and then `..\Checks.exe --formats`. For live HTTP and SOCKS5 tests, pass an empty test folder to `..\Checks.exe` and supply the subscription URL on standard input. Keep the encrypted test data private.
 
 The engine is the unmodified [Mihomo v1.19.35 Windows amd64 v1 release](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35). Its [source](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) and included Mihomo-LICENSE.txt cover the separate engine. The client was built independently.
 

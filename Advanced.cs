@@ -7,9 +7,13 @@ using System.Threading.Tasks;
 partial class App {
  string order,strategy;
  string[] strategies={"AsIs","IPIfNonMatch","IPOnDemand"};
+ string OrderLabel(string value){
+  if(!ru)return value.Replace("-"," → ");
+  return value.Replace("block","Блок").Replace("proxy","VPN").Replace("direct","Напрямую").Replace("-"," → ");
+ }
  void SetPriority(string o,string strategyName){
   order=o;strategy=strategyName;
-  Btn("Order").Content=o.Replace("-"," → ");Btn("Strategy").Content=strategy;
+  Btn("Order").Content=OrderLabel(o);Btn("Strategy").Content=L(strategy);
   Text("StrategyHint",strategy=="AsIs"?"Only match IP rules against literal IP addresses.":strategy=="IPIfNonMatch"?"Try domain rules first. Resolve unmatched domains for IP rules.":"Resolve a hostname when the next rule needs an IP address.");
  }
  void LoadAdvanced(RouteSet r){
@@ -46,10 +50,9 @@ partial class App {
   }catch(Exception e){Error(e);}finally{Btn("UpdateGeo").IsEnabled=true;ScheduleInstall();}
  }
  void InitAdvanced(){
-  Click("ImportRoute",()=>OpenSheet("import"));
   Click("UpdateGeo",Download);
-  Click("Order",()=>Menu(Btn("Order"),Geo.Orders,Array.IndexOf(Geo.Orders,order),i=>{SetPriority(Geo.Orders[i],strategy);DirtyRoute();}));
-  Click("Strategy",()=>Menu(Btn("Strategy"),strategies,Array.IndexOf(strategies,strategy),i=>{SetPriority(order,strategies[i]);DirtyRoute();}));
+  Click("Order",()=>Menu(Btn("Order"),Geo.Orders.Select(OrderLabel).ToArray(),Array.IndexOf(Geo.Orders,order),i=>{SetPriority(Geo.Orders[i],strategy);DirtyRoute();}));
+  Click("Strategy",()=>Menu(Btn("Strategy"),strategies.Select(L).ToArray(),Array.IndexOf(strategies,strategy),i=>{SetPriority(order,strategies[i]);DirtyRoute();}));
   foreach(string name in "SiteUrl IpUrl Remote Domestic Hosts".Split())Box(name).TextChanged+=(o,e)=>DirtyRoute();
   foreach(string name in "SiteUrl IpUrl".Split())Box(name).LostFocus+=(o,e)=>{if(page==2&&!Off)GeoSummary();};
   Check("Daily").Click+=(o,e)=>DirtyRoute();Check("Fake").Click+=(o,e)=>DirtyRoute();

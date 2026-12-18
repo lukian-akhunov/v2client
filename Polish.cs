@@ -11,8 +11,8 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-[assembly:AssemblyVersion("2.8.0.0")]
-[assembly:AssemblyFileVersion("2.8.0.0")]
+[assembly:AssemblyVersion("2.8.1.0")]
+[assembly:AssemblyFileVersion("2.8.1.0")]
 [assembly:AssemblyProduct("v2client")]
 
 partial class App {
@@ -51,7 +51,7 @@ partial class App {
   if(Link==null||!delays.TryGetValue(Link,out ms)){
    label.Visibility=Visibility.Collapsed;return;
   }
-  label.Visibility=Visibility.Visible;label.Text=ms>0?ms+" ms":"Check failed";
+  label.Visibility=Visibility.Visible;label.Text=ms>0?ms+(ru?" мс":" ms"):L("Check failed");
   label.ToolTip=When(Link);label.Foreground=Brush(ms>0?"Good":"Muted");
  }
  void CopyHost(string link){
