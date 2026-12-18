@@ -1,6 +1,6 @@
 # v2client
 
-I MEGA SWARMED AND MEGA COOKED this client for my own use because I wanted a lightweight VPN client that looks and feels native to Windows 11. If you find it useful too, feel free to use it. Built with WPF and [Mihomo](https://github.com/MetaCubeX/mihomo). Import a subscription or individual server links, then route traffic by application, domain or IP range.
+I MEGA SWARMED AND MEGA COOKED this client for my own use because I wanted a lightweight VPN client that looks and feels native to Windows 11. If you find it useful too, feel free to use it. Built with WPF and [Mihomo](https://github.com/MetaCubeX/mihomo).
 
 **[Download for Windows 11 x64](https://github.com/lukian-akhunov/v2client/releases/latest/download/v2client-Windows-x64.zip)** · [User guide](Guide.md) · [Releases](https://github.com/lukian-akhunov/v2client/releases)
 
