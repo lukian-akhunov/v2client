@@ -1,4 +1,4 @@
-# v2client 2.9.1 for Windows 11
+# v2client 2.9.2 for Windows 11
 
 Extract the ZIP to a writable folder and keep `v2client.exe` next to `mihomo.exe`. You need Windows 11 x64, .NET Framework 4.8 and your own subscription or server links.
 
