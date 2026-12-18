@@ -10,6 +10,7 @@ A lightweight VPN and proxy client for Windows 11 x64 built with WPF and [Mihomo
 - **Connection modes** — Windows system proxy, TUN or a local HTTP and SOCKS5 proxy.
 - **Split tunneling** — Send traffic through the VPN, connect directly or block it. Switch application rules independently of domain and IP rules.
 - **Routing** — GeoSite and GeoIP lists, DNS over HTTPS, host overrides and JSON import and export.
+- **Default Russia** — Select this built-in preset under **Routing** to use rules adapted from [RoscomVPN Routing](https://github.com/hydraponique/roscomvpn-routing).
 - **Server selection** — Test latency across a subscription or switch servers during a session.
 - **Windows integration** — Portable x64 build, English and Russian UI, tray controls and signed updates.
 
