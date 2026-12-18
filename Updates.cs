@@ -148,6 +148,7 @@ partial class App {
  }
  void SayUpdate(string message){updateMessage=message;UpdateLabels();}
  void SetupUpdates(){
+  Click("GitHub",()=>Process.Start(new ProcessStartInfo("https://github.com/lukian-akhunov/v2client"){UseShellExecute=true}));
   UpdateLabels();
   Check("AutoUpdate").IsChecked=s.AutoUpdate;
   Check("AutoUpdate").Click+=(o,e)=>{

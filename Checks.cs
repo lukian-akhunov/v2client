@@ -4,8 +4,28 @@ using System.Net;
 using System.Linq;
 using System.Threading.Tasks;
 class Checks{
+ static void ProfilesTest(){
+  var s=new Settings();s.Init();
+  if(s.Routes.Count!=2||!s.Routes[0].Disabled||s.Routes[1].Name!="Default Russia"||s.AppIndex!=0)throw new Exception("Clean defaults");
+  s.Routes.Add(new RouteSet());
+  s.Routes.Add(new RouteSet{Name="Work",Direct="example.org,app:demo.exe",Block="app:DEMO.exe",Tunnel="app:browser.exe"});
+  s.UseRoute(3);s.Init();
+  if(s.Routes.Count!=3||s.RouteIndex!=2||s.AppIndex!=1||s.Direct!="example.org"||s.AppProfiles[1].Rules.Count!=2)throw new Exception("Migration");
+  var rules=Engine.Rules(s);
+  if(!rules.Contains("PROCESS-NAME,DEMO.exe,REJECT")||!rules.Contains("PROCESS-NAME,browser.exe,Relay")||!rules[0].StartsWith("PROCESS-NAME,"))throw new Exception("Rule priority");
+  s.UseRoute(0);
+  if(Engine.Rules(s).Length!=3||Engine.Rules(s).Last()!="MATCH,Relay")throw new Exception("Independent apps");
+  s.AppIndex=0;s.UseRoute(2);
+  if(Engine.Rules(s).Any(x=>x.StartsWith("PROCESS-NAME,"))||!Engine.Rules(s).Contains("DOMAIN-SUFFIX,example.org,DIRECT"))throw new Exception("Independent routing");
+  s.Routes[1].Block="example.net";s.UseRoute(1);s.AppIndex=1;
+  s.Save();s=Settings.Load();s.Init();
+  if(s.Routes.Count!=4||s.RouteIndex<2||s.Block!="example.net"||s.AppProfiles.Count!=2||s.AppIndex!=1||s.Routes[1].Block!=Geo.Russia().Block)throw new Exception("Custom preset preservation");
+  File.Delete(Settings.FileName);
+  Console.WriteLine("PASS independent profiles, migration, priority, preset protection and persistence");
+ }
  static void Formats(){
   Settings.Root=Path.Combine(Path.GetTempPath(),"v2client-"+Guid.NewGuid().ToString("N"));
+  ProfilesTest();
   Func<string,string> b=x=>Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(x));
   string id=Guid.NewGuid().ToString(),host="example.org:443";
   string key=Convert.ToBase64String(Enumerable.Range(1,32).Select(x=>(byte)x).ToArray());

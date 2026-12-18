@@ -220,6 +220,10 @@ partial class App {
   var config=new Settings{Port=s.Port,Mode=s.Mode,Dns=s.Dns};
   config.Profiles.Add(new Profile{Links=new List<string>(Current.Links),Selected=Current.Selected});
   config.Routes.Add(s.Routes[s.RouteIndex].Copy());config.UseRoute(0);
+  if(s.AppIndex!=0){
+   config.AppProfiles.Add(new ApplicationProfile{Name="Disabled"});
+   config.AddApplications(s.AppProfiles[s.AppIndex].Copy(),true);
+  }
   sessionRoute=config.Routes[0].Name;
   try{
    int ms=await Task.Run(()=>{

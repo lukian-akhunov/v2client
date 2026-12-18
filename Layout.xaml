@@ -151,6 +151,7 @@
        <Button Name="DeleteRoute" Content="{DynamicResource loc27}"/>
       </StackPanel>
       <Border Name="OffMessage" Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="{DynamicResource loc186}" Style="{StaticResource Sub}"/><TextBlock Style="{StaticResource Hint}" Text="{DynamicResource loc187}"/></StackPanel></Border>
+      <TextBlock Name="PresetHint" Style="{StaticResource Hint}" Margin="0,0,0,10"/>
       <StackPanel Name="EditRules">
       <Border Style="{StaticResource CardStyle}" Padding="14,8">
        <StackPanel>
@@ -198,8 +199,14 @@
      </StackPanel></ScrollViewer>
      <ScrollViewer Name="P4" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
       <StackPanel Margin="0,0,8,0">
-       <DockPanel Margin="0,0,0,12"><Button DockPanel.Dock="Right" Name="AppNew" Content="{DynamicResource loc188}" Margin="8,0,0,0"/><Button Name="AppProfile" HorizontalContentAlignment="Stretch"><DockPanel><TextBlock DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Text="&#xE70D;"/><TextBlock Name="AppName" FontWeight="SemiBold"/></DockPanel></Button></DockPanel>
+       <DockPanel Margin="0,0,0,12"><Button DockPanel.Dock="Right" Name="AppNew" Content="{DynamicResource loc29}" Margin="8,0,0,0"/><Button Name="AppProfile" HorizontalContentAlignment="Stretch"><DockPanel><TextBlock DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Text="&#xE70D;"/><TextBlock Name="AppName" FontWeight="SemiBold"/></DockPanel></Button></DockPanel>
        <Border Style="{StaticResource CardStyle}"><StackPanel>
+        <DockPanel Name="AppEdit" Margin="0,0,0,14">
+         <Button DockPanel.Dock="Right" Name="AppDelete" Content="{DynamicResource loc27}" Margin="8,0,0,0"/>
+         <Button DockPanel.Dock="Right" Name="AppCopy" Content="{DynamicResource loc30}" Margin="8,0,0,0"/>
+         <Button DockPanel.Dock="Right" Name="AppSave" Content="{DynamicResource loc31}" Margin="8,0,0,0"/>
+         <TextBox Name="AppRename" MaxLength="55"/>
+        </DockPanel>
         <TextBlock Name="AppTitle" Style="{StaticResource Sub}"/>
         <TextBlock Name="AppHint" Style="{StaticResource Hint}"/>
         <StackPanel Name="AppCommands">
@@ -242,7 +249,7 @@
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>
        <TextBlock Style="{StaticResource Sub}" Text="{DynamicResource loc222}"/>
-       <TextBlock Name="BuildNumber" Style="{StaticResource Hint}" Margin="0,0,0,6"/>
+       <DockPanel Margin="0,0,0,8"><Button Name="GitHub" DockPanel.Dock="Right" Content="GitHub ↗" Padding="10,4"/><TextBlock Name="BuildNumber" Style="{StaticResource Hint}" VerticalAlignment="Center"/></DockPanel>
        <CheckBox Name="AutoUpdate"><TextBlock Text="{DynamicResource loc223}" TextWrapping="Wrap"/></CheckBox>
        <DockPanel Margin="0,8,0,0"><Button DockPanel.Dock="Right" Name="CheckNow" Margin="12,0,0,0"/><TextBlock Name="UpdateMessage" Style="{StaticResource Hint}"/></DockPanel>
       </StackPanel></Border>

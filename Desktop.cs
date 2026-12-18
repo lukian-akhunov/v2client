@@ -108,7 +108,12 @@ partial class App {
  void Labels(){
   Get<TextBlock>("RouteTitle").Text=s.Routes[s.RouteIndex].Name;
   Text("SideRoute",L("Routing")+"  ·  "+(engine!=null?sessionRoute:s.Routes[s.RouteIndex].Name));
-  Btn("DeleteRoute").IsEnabled=!Off;Btn("ExportRoute").IsEnabled=!Off;
+  Btn("DeleteRoute").IsEnabled=!Locked;
+  Visible("PresetHint",s.RouteIndex==1);
+  Text("PresetHint","Built-in profile. Choose Duplicate to edit a copy.");
+  foreach(string key in "RouteName Direct Block Tunnel SiteUrl IpUrl Remote Domestic Hosts".Split())Box(key).IsReadOnly=Locked;
+  foreach(string key in "Apply All Split Order Strategy Lan Fake Daily".Split())Get<FrameworkElement>(key).IsEnabled=!Locked;
+  Btn("ExportRoute").IsEnabled=!Off;
   Get<FrameworkElement>("EditRules").Visibility=Off?Visibility.Collapsed:Visibility.Visible;
   Get<FrameworkElement>("OffMessage").Visibility=Off?Visibility.Visible:Visibility.Collapsed;
   if(page==4)AppRows();
@@ -120,11 +125,12 @@ partial class App {
   LoadAdvanced(s.Routes[idx]);Labels();loadingRoute=false;routeDirty=false;
  }
  void Routing(){
-  if(Off){routeDirty=false;return;}
+  if(Locked){routeDirty=false;return;}
   string name=Box("RouteName").Text.Trim();
   if(name.Length==0||name.Equals("Disabled",StringComparison.OrdinalIgnoreCase)||s.Routes.Where((item,i)=>i!=s.RouteIndex).Any(item=>String.Equals(item.Name,name,StringComparison.OrdinalIgnoreCase)))throw new ApplicationException("Enter a unique routing profile name.");
   var r=ReadAdvanced();r.Name=name;r.Block=Box("Block").Text;r.Direct=Box("Direct").Text;r.Tunnel=Box("Tunnel").Text;
   r.Lan=Check("Lan").IsChecked==true;r.Policy=policy;
+  if(ApplicationProfile.ContainsApps(r))throw new ApplicationException("Add EXE rules under Applications.");
   Geo.Validate(r);s.Routes[s.RouteIndex]=r;
   s.UseRoute(s.RouteIndex);s.Save();Labels();routeDirty=false;
   Note(engine==null?"Routing saved.":"Routing saved. Reconnect to apply your changes.");
@@ -149,7 +155,7 @@ partial class App {
   }popup.IsOpen=true;
  }
  void DirtyRoute(){
-  if(!ready||loadingRoute||Off)return;
+  if(!ready||loadingRoute||Locked)return;
   routeDirty=true;RequestSave();
  }
  void Preferences(){
@@ -173,7 +179,7 @@ partial class App {
   Click("Routes",()=>RouteMenu("Routes"));
   Click("NewRoute",()=>MakeRoute(false));Click("CopyRoute",()=>MakeRoute(true));
   Click("DeleteRoute",()=>{
-   if(!Off)OpenSheet("delete");
+   if(!Locked)OpenSheet("delete");
   });
   foreach(string n in "Direct Tunnel Block RouteName".Split())Box(n).TextChanged+=(o,e)=>DirtyRoute();
   Check("Lan").Click+=(o,e)=>DirtyRoute();

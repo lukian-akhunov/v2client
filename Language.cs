@@ -91,7 +91,7 @@ Through VPN|Через VPN
 Direct|Напрямую
 Bypass local networks and localhost|Локальные сети и localhost напрямую
 Rules|Правила
-One per line · geosite:youtube, geoip:direct, a domain, IP, subnet or app:program.exe|По одному в строке · geosite:youtube, geoip:direct, домен, IP, подсеть или app:program.exe
+One per line · geosite:youtube, geoip:direct, a domain, IP or subnet|По одному в строке · geosite:youtube, geoip:direct, домен, IP или подсеть
 Block|Блокировать
 Geo files|Геоданные
 GeoSite  ·  domain categories|GeoSite  ·  категории доменов
@@ -218,7 +218,7 @@ The selected server has an unsupported configuration. Choose another or refresh 
 Use HTTPS URLs without fragments or credentials.|Используйте HTTPS без фрагментов и учётных данных.
 Set both geo download URLs.|Укажите оба адреса геоданных.
 Enter one hostname and IP per line, separated by a space.|Укажите домен и IP через пробел по одной паре в строке.
-Use a domain, subnet, geosite:group, geoip:group or app:program.exe.|Укажите домен, подсеть, geosite:группа, geoip:группа или app:program.exe.
+Use a domain, subnet, geosite:group or geoip:group.|Укажите домен, подсеть, geosite:группа или geoip:группа.
 Use app:program.exe for application rules.|Используйте формат app:program.exe для приложений.
 Invalid subnet prefix.|Неверный префикс подсети.
 Invalid exact hostname.|Неверное имя хоста.
@@ -241,7 +241,7 @@ Could not confirm engine shutdown. Check Task Manager.|Не удалось по�
 Export|Экспорт
 Applications|Приложения
 Routing is disabled|Маршрутизация выключена
-All traffic handled by v2client uses the selected VPN server. Choose or create a profile to apply rules.|Весь трафик, поступивший в v2client, идёт через выбранный сервер. Выберите или создайте профиль для правил.
+Traffic uses the selected VPN server unless an application rule overrides it.|Трафик идёт через выбранный VPN-сервер, кроме исключений в разделе «Приложения».
 New profile|Новый профиль
 Choose a running app|Выбрать процесс
 Browse for EXE|Выбрать EXE
@@ -258,7 +258,7 @@ Copy JSON|Копировать JSON
 Save file|Сохранить файл
 Open file|Открыть файл
 Export routing profile|Экспорт профиля
-Only routing rules, DNS, app names and geo settings are included. Check private addresses before sharing.|Включены правила, DNS, имена EXE и геоданные. Перед отправкой проверьте личные адреса.
+Includes routing, DNS and geo settings. Application profiles are separate.|Включены маршруты, DNS и геоданные. Профили приложений хранятся отдельно.
 Paste a v2client or Incy JSON profile, or open a file. Review DNS and geo URLs before use.|Вставьте JSON из v2client или Incy либо откройте файл. Проверьте адреса DNS и геоданных.
 Profile copied.|Профиль скопирован.
 Profile saved.|Профиль сохранён.
@@ -292,5 +292,12 @@ Save valid settings before installing.|Перед установкой испр�
 Update verification failed. No files installed.|Не удалось проверить обновление. Установка отменена.
 GitHub update unavailable. Check your connection and try again.|Обновление с GitHub недоступно. Проверьте соединение и повторите попытку.
 Update failed. Check folder permissions and available space.|Ошибка установки. Проверьте права на папку и свободное место.
+Built-in profile. Choose Duplicate to edit a copy.|Встроенный профиль. Чтобы изменить правила, создайте копию.
+Add EXE rules under Applications.|Добавляйте правила EXE в разделе «Приложения».
+Application rules are disabled|Правила приложений отключены
+Apps follow Routing. Choose New to set rules for individual apps.|Действуют общие правила маршрутизации. Создайте профиль для отдельных приложений.
+Enter a unique application profile name.|Укажите уникальное имя профиля приложений.
+Delete this application profile?|Удалить этот профиль приложений?
+App rules imported separately. Select them in Applications.|Правила EXE импортированы отдельно. Выберите их в разделе «Приложения».
 ";
 }

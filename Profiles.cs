@@ -23,7 +23,7 @@ public class Profile {
    if(!Uri.TryCreate(s,UriKind.Absolute,out uri)||uri.Scheme!="https")throw new ApplicationException("Enter an HTTPS subscription URL.");
    p.Url=s;
    var req=(HttpWebRequest)WebRequest.Create(uri);
-   req.Proxy=null;req.UserAgent="v2client/2.7";req.Timeout=15000;req.ReadWriteTimeout=12000;req.AllowAutoRedirect=false;
+   req.Proxy=null;req.UserAgent="v2client/2.8";req.Timeout=15000;req.ReadWriteTimeout=12000;req.AllowAutoRedirect=false;
    req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
    using(var resp=(HttpWebResponse)req.GetResponse()){
     if(resp.StatusCode!=HttpStatusCode.OK)throw new ApplicationException("Subscription did not return HTTP 200.");
@@ -167,7 +167,48 @@ public class RouteSet {
  public int Policy;
  public override string ToString(){return Name;}
 }
+public class ApplicationProfile {
+ public string Name;
+ public Dictionary<string,int> Rules=new Dictionary<string,int>();
+ public ApplicationProfile Copy(){
+  return new ApplicationProfile{Name=Name,Rules=new Dictionary<string,int>(Rules,StringComparer.OrdinalIgnoreCase)};
+ }
+ public static string[] Entries(string text){
+  return text.Split(new[]{',','\r','\n'},StringSplitOptions.RemoveEmptyEntries).Select(x=>x.Trim()).Where(x=>x!="").ToArray();
+ }
+ static bool IsApp(string value){return Regex.IsMatch(value,@"^(domain:)?app:",RegexOptions.IgnoreCase);}
+ public static bool ContainsApps(RouteSet r){
+  return new[]{r.Tunnel,r.Direct,r.Block}.Any(t=>Entries(t).Any(IsApp));
+ }
+ // Preserve the first matching action in a legacy profile, including custom rule order.
+ public static ApplicationProfile Extract(RouteSet r){
+  if(!ContainsApps(r))return null;
+  var result=new ApplicationProfile{Name=r.Name,Rules=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase)};
+  var columns=new[]{r.Tunnel,r.Direct,r.Block};
+  foreach(var action in r.Order.Split('-')){
+   int i=action=="proxy"?0:action=="direct"?1:2;
+   var entries=Entries(columns[i]);
+   foreach(var item in entries.Where(IsApp)){
+    string name=item.Substring(item.LastIndexOf(':')+1);
+    if(!result.Rules.ContainsKey(name))result.Rules.Add(name,i);
+   }
+   columns[i]=string.Join("\r\n",entries.Where(x=>!IsApp(x)));
+  }
+  r.Tunnel=columns[0];r.Direct=columns[1];r.Block=columns[2];
+  return result;
+ }
+}
 public class Settings {
+ public List<ApplicationProfile> AppProfiles=new List<ApplicationProfile>();
+ public int AppIndex;
+ public void AddApplications(ApplicationProfile p,bool activate){
+  string stem=p.Name.Substring(0,Math.Min(45,p.Name.Length));
+  int n=2;
+  while(AppProfiles.Any(a=>a.Name.Equals(p.Name,StringComparison.OrdinalIgnoreCase)))p.Name=stem+" "+n++;
+  AppProfiles.Add(p);
+  if(activate)AppIndex=AppProfiles.Count-1;
+ }
+
  public Dictionary<string,double> FieldHeights=new Dictionary<string,double>();
  public bool CloseToTray=true,Maximized;
  public int Theme,RouteIndex;
@@ -186,20 +227,33 @@ public class Settings {
   if(Routes.Count==0)Routes.Add(new RouteSet{Direct=Direct,Tunnel=Tunnel,Block=Block,Policy=Policy,Lan=Lan});
   var selected=Routes[Math.Max(0,Math.Min(RouteIndex,Routes.Count-1))];
   var empty=Profile.Json.Serialize(new RouteSet());
-  var preset=Geo.Russia();preset.Name="Russia";
-  if(!Migrated26){
-   foreach(var r in Routes){
-    if(Profile.Json.Serialize(r)==empty)r.Disabled=true;
-    if(Profile.Json.Serialize(r)==Profile.Json.Serialize(preset)&&!Routes.Any(x=>x.Name.Equals("Default Russia",StringComparison.OrdinalIgnoreCase)))r.Name="Default Russia";
+  var preset=Geo.Russia();
+  var legacy=preset.Copy();legacy.Name="Russia";
+  if(AppProfiles.Count==0)AppProfiles.Add(new ApplicationProfile{Name="Disabled"});
+  AppProfiles[0]=new ApplicationProfile{Name="Disabled"};
+  if(AppIndex<0||AppIndex>=AppProfiles.Count)AppIndex=0;
+  var original=Routes;
+  Routes=new List<RouteSet>{RouteSet.Off(),preset};
+  RouteIndex=0;
+  foreach(var r in original){
+   if(r.Disabled)continue;
+   var apps=ApplicationProfile.Extract(r);
+   if(apps!=null)AddApplications(apps,r==selected);
+   var serialized=Profile.Json.Serialize(r);
+   if(serialized==empty)continue;
+   if(serialized==Profile.Json.Serialize(preset)||(!Migrated26&&serialized==Profile.Json.Serialize(legacy))){
+    if(r==selected)RouteIndex=1;
+    continue;
    }
-   if(!Routes.Any(r=>r.Name.Equals("Default Russia",StringComparison.OrdinalIgnoreCase)))Routes.Add(Geo.Russia());
-   Migrated26=RussiaAdded=true;
+   // Keep custom versions of reserved profiles under a distinct, editable name.
+   string stem=r.Name.Substring(0,Math.Min(r.Name.Length,45));
+   int n=1;
+   while(Routes.Any(x=>x.Name.Equals(r.Name,StringComparison.OrdinalIgnoreCase)))
+    r.Name=stem+" "+n++;
+   Routes.Add(r);
+   if(r==selected)RouteIndex=Routes.Count-1;
   }
-  Routes.RemoveAll(r=>r.Disabled);
-  foreach(var r in Routes.Where(r=>r.Name.Equals("Disabled",StringComparison.OrdinalIgnoreCase))){
-   int n=1;do{r.Name="Disabled "+n++;}while(Routes.Any(other=>r!=other&&other.Name.Equals(r.Name,StringComparison.OrdinalIgnoreCase)));
-  }
-  Routes.Insert(0,RouteSet.Off());RouteIndex=Math.Max(0,Routes.IndexOf(selected));
+  Migrated26=RussiaAdded=true;
   Active=Math.Max(0,Math.Min(Active,Profiles.Count-1));
   foreach(var p in Profiles)p.Selected=Math.Max(0,Math.Min(p.Selected,p.Links.Count-1));
   UseRoute(Math.Max(0,Math.Min(RouteIndex,Routes.Count-1)));

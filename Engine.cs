@@ -62,7 +62,7 @@ partial class Engine : IDisposable {
     if(a.Length>2||a.Length==2&&(!int.TryParse(a[1],out n)||n<0||n>max))throw new ApplicationException("Invalid subnet prefix.");
     rules.Add((six?"IP-CIDR6,":"IP-CIDR,")+ip+"/"+n+","+dest+",no-resolve");
    }else{
-    v=v.TrimStart('*','.');if(Uri.CheckHostName(v)!=UriHostNameType.Dns)throw new ApplicationException("Use a domain, subnet, geosite:group, geoip:group or app:program.exe.");
+    v=v.TrimStart('*','.');if(Uri.CheckHostName(v)!=UriHostNameType.Dns)throw new ApplicationException("Use a domain, subnet, geosite:group or geoip:group.");
     rules.Add("DOMAIN-SUFFIX,"+new System.Globalization.IdnMapping().GetAscii(v)+","+dest);
    }
   }
@@ -72,7 +72,17 @@ partial class Engine : IDisposable {
   if(r.Disabled)return RouteSet.Off();
   r.Direct=s.Direct;r.Tunnel=s.Tunnel;r.Block=s.Block;r.Policy=s.Policy;r.Lan=s.Lan;return r;
  }
- public static string[] Rules(Settings s){return RouteRules(Route(s));}
+ public static string[] Rules(Settings s){
+  var routes=RouteRules(Route(s));
+  if(s.AppIndex==0)return routes;
+  var apps=new List<string>();
+  string[] targets={"Relay","DIRECT","REJECT"};
+  foreach(var item in s.AppProfiles[s.AppIndex].Rules){
+   if(item.Key.IndexOfAny(new[]{',','\r','\n'})>=0)throw new FormatException();
+   Add(apps,"app:"+item.Key,targets[item.Value]);
+  }
+  return apps.Concat(routes).ToArray();
+ }
  public static string[] RouteRules(RouteSet r){
   if(r.Disabled)return new[]{"MATCH,Relay"};
   var rules=new List<string>();

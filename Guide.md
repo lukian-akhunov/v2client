@@ -1,34 +1,34 @@
-# v2client 2.7 for Windows 11
+# v2client 2.8 for Windows 11
 
-Open **v2client.exe** in a writable folder alongside **mihomo.exe**. No installer is needed. The x64 client requires .NET Framework 4.8. By default, the window follows the Windows app theme at launch.
+Extract the ZIP to a writable folder and keep `v2client.exe` next to `mihomo.exe`. You need Windows 11 x64, .NET Framework 4.8 and your own subscription or server links.
 
 ## First connection
 
-1. Extract the distribution ZIP to a new folder. It starts without subscriptions or servers. In a new installation choose **Add profile**, enter a name, paste your HTTPS subscription and select **Save profile**.
-2. Select a server or choose **Fastest**. Fastest tests the active profile and selects the lowest successful result. It does not keep switching servers.
-3. Choose a mode under **Settings** and save. Return to **Home** and click **Connect**. v2client tests the selected relay before showing Connected.
-4. Click **Test latency** while connected to measure the current profile without switching the active server. Choose **Last used** when disconnected to return to the last successful server after selecting another. Each profile also remembers your selection.
-5. The close button hides the window by default. Click the tray icon or reopen the executable to show it. To disconnect and quit, right-click the tray icon and select **Quit**.
+1. Open **v2client.exe** and choose **Add profile**. Name the profile, paste your HTTPS subscription or individual links, then select **Save profile**.
+2. Pick a server or choose **Fastest**. It tests the current profile once and selects the server with the lowest latency.
+3. Click **Connect**. The default is **System proxy**. To change it, open **Settings** and save a different [connection mode](#connection-modes).
+
+**Test latency** checks the list without switching servers. Each profile remembers your selection. While disconnected, **Last used** restores the last server that worked.
+
+Closing the window sends v2client to the tray by default. Click the tray icon to reopen it, or right-click and choose **Quit** to disconnect and exit.
 
 ## Updates
 
-Open **Settings → Updates** and select **Check for updates**. If a newer stable release is available, choose **Download and install**. With automatic installation enabled, v2client checks GitHub 15 seconds after startup and every 12 hours thereafter.
+Open **Settings → Updates** to visit GitHub or check for a release. To update manually, open this section and select **Check for updates**. If a newer stable release is available, choose **Download and install**. With automatic installation enabled, v2client checks GitHub 15 seconds after startup and every 12 hours thereafter.
 
 The updater verifies the RSA signature on `update.txt` and compares the ZIP's SHA-256 digest with the signed value. To finish installation, disconnect the VPN, close any open editors and save your settings. The client waits until it is idle, preserves the existing `Data` folder and restarts disconnected. Reconnect when you are ready. The Windows executables do not carry Authenticode signatures.
 
 **Upgrading from 2.6 or earlier** requires a manual update. Disconnect and quit from the tray. Back up your installation privately, then copy everything except `Data` from the extracted `v2client` folder into your existing folder. Replace matching files and launch `v2client.exe`.
 
-## Reading the Home screen
+## Home and server switching
 
-The selected server's address and port appear under the server name. This is the configured endpoint. Your public exit address may differ. The app displays hostnames directly to avoid extra DNS lookups.
+Search by name, country, protocol, address or port. The address shown is the server endpoint. Your public exit IP may differ. Copying the address omits the port. Hover over a latency result to see when it was measured.
 
-**Download speed** and **Upload speed** show current transfer rates measured by the local engine, updated about once per second while Home is visible. Units are bytes per second, with 1 MB/s equal to 1,000,000 bytes per second. Rates include direct traffic handled by the engine and can include tests. Traffic from other applications that bypass the engine is excluded. Zero indicates an idle interval. A dash means a sample is pending. Session shows elapsed time and continues while hidden.
+Select another server in the same profile to switch while connected. v2client checks it over HTTPS first. If the check fails, you stay on the original server. A successful switch keeps your port, session counters and routing rules. Apps using the previous server may briefly reconnect. Direct connections stay open.
 
-## Switching servers
+**Download speed** and **Upload speed** show traffic handled by the engine, including direct routes and tests. They refresh about once a second while Home is visible. A dash means the next sample is pending. Session time keeps running in the background.
 
-While connected, click another server in the current profile. The client keeps the existing selection while checking the candidate over HTTPS. If the check fails it retains the original selection. If it passes, v2client switches the running engine, remembers the selection, and asks it to close streams still using the old relay. Apps may briefly reconnect. Direct streams are left alone. This keeps the local port, current session counters and active routing rules in place. Changes to the routing profile take effect on the next full connection.
-
-The v2client tray icon shows a green dot when a session is active. The dot indicates engine state, not continuous connectivity verification. To update a stale subscription, disconnect first, open **Profiles**, select the subscription and click **Refresh**.
+A green dot on the tray icon means the engine is running. It does not guarantee connectivity.
 
 ## Appearance and sign-in
 
@@ -53,10 +53,6 @@ Under **Settings**, choose Windows default, English or Russian for the interface
 
 Local and system modes expose an unauthenticated loopback port to other programs on this PC. Use the client on a trusted machine. The Connected status reflects a running engine and successful initial relay check. It cannot certify every app's path. **There is no kill switch.** Normal traffic can resume on disconnect or failure.
 
-## Server list
-
-Each row shows the address and port supplied by the profile. A hostname is shown when a link uses a hostname. The endpoint can differ from your public exit IP. Copying the address omits the port. Use **Test latency** to check the list. Refreshing a subscription also triggers a latency check. Hover over the result to see when it was last tested. The filter accepts a name, country, protocol, address or port. Color flags and other emoji are drawn locally from the embedded image set.
-
 ## Profiles
 
 Use **Profiles** to select, edit, refresh or remove an entry. To import individual servers, choose **Add profile**, select individual links and paste one URI per line. A subscription may return plain text or Base64-encoded links. Refresh is manual or optional on launch for the active subscription. It contacts the subscription host directly. A failed refresh keeps the previous profile. A partially supported list imports the recognized entries and reports a skipped count. Check that count before relying on an updated profile.
@@ -67,17 +63,21 @@ For REALITY, the app defaults to hybrid key exchange support unless explicitly d
 
 ## Routing
 
-Scroll down the single page from Rules to Geo files, then DNS and priority. Drag the lower-right corner of a multiline field vertically. Double-click the grip to reset its height or focus it and use the up and down arrow keys. The five field heights are saved separately for this installation and shared across routing profiles. The minimum field height is 108 device-independent pixels. The wheel moves the page when a field is unfocused. While editing, it scrolls the text first, then the surrounding page when it reaches the edge.
+Drag the lower-right corner of a rule field to resize it. Double-click to reset. Field heights are shared across routing profiles.
 
 Use **New** for an empty routing profile or **Duplicate** to copy the current rules. Edit its name and use the selector at the top to switch. Valid changes save automatically after a short pause. **Save** checks them immediately. The selected routing profile applies to all server profiles. Changes made while connected take effect on reconnect. Invalid entries are not committed.
 
 ### Routing profiles and applications
 
-**Disabled** sends all traffic that reaches the client through the selected server. You cannot edit or delete this profile. Apps that ignore the system proxy may still connect directly. Use TUN to capture their traffic.
+Choose one profile under **Routing** for sites and IPs and another under **Applications** for programs. You can switch either one independently. Reconnect to apply changes.
 
-**Default Russia** contains the original Russia rules. Duplicate it before experimenting. You can save the routing profile as JSON or copy it to the clipboard. Exports include DNS settings, geo file URLs, rules and executable names. Review these for private addresses before sharing. Server profiles and subscriptions are excluded. You can import v2client or Incy routing JSON. If the name is already in use, the imported profile gets a numeric suffix.
+- **Disabled** in Routing sends traffic handled by the client through the VPN unless an application rule overrides it. **Disabled** in Applications leaves routing decisions to the site and IP rules.
+- **Default Russia** is built in. Choose **Duplicate** to customize it or **New** to start with an empty profile.
+- Under **Applications**, choose **New**, give the profile a name and click **Save**. Pick a running process or browse for an EXE. Choose **Through VPN**, **Direct** or **Block**. Rules match the executable name in any folder and take priority over site and IP rules, including blocks. Add helpers separately.
 
-**Applications** uses the current routing profile. Select running processes or browse for EXE files. A rule matches every executable with that name across folders and takes priority over domain and IP rules, including blocks. Add helpers, background services and games separately. Reconnect to apply changes.
+When upgrading, existing EXE rules move into separate application profiles. The active profile's app rules stay selected. Edited copies of Default Russia are preserved under a new name. The unused, empty Default profile is removed.
+
+Routing exports include DNS settings, geo file URLs and routing rules. Review private addresses before sharing. Application profiles and subscriptions stay local. Import accepts v2client and Incy JSON. Older files with EXE rules create an additional application profile that you can select separately.
 
 **Test detection** checks whether the engine can identify v2client on a local TCP connection. This test also runs before connecting with application rules. If it fails, v2client cancels the connection. A successful test cannot guarantee detection for every app, service or UDP flow. Unidentified connections follow the remaining rules. Set the default route to VPN if you want unmatched traffic to use the VPN.
 
@@ -91,7 +91,7 @@ Select **Default Russia** in the top-left routing selector to use the supplied p
 
 **Import** accepts an Incy routing JSON object with site and IP arrays, global proxy selection, private network bypass, rule order, domain strategy, geo URLs, DoH addresses, fake DNS and DNS hosts. It does not import provider metadata, file chunking, other DNS transports or Incy's update history. The supplied profile uses full files. IP data and host mappings can change over time.
 
-The first matching rule wins. Default priority is block, proxy, direct. A domain matches itself and subdomains. Use full:example.com for exact names, geosite:youtube for a site group, geoip:direct for an address group and app:program.exe for application rules. Application matching depends on process detection and is best suited to TUN.
+The first matching rule wins. Default priority is block, proxy, direct. A domain matches itself and subdomains. Use full:example.com for exact names, geosite:youtube for a site group, and geoip:direct for an address group. Application matching depends on process detection and is best suited to TUN.
 
 To send only certain sites through the VPN, choose **Direct** as the default and put those domains in **Through VPN**. To proxy everything except selected destinations, choose **Through VPN** and add exceptions in **Direct**. Click **Save**. These rules only affect traffic that reaches the engine. A direct default can send most traffic outside the VPN even while the status says Connected.
 
@@ -103,9 +103,15 @@ If a port is busy, choose another in Settings. If the Windows proxy remains set 
 
 ## Source and build
 
-The Source folder includes the WPF client, layout, icon, build script and checks. Use PowerShell from Source with .\Build.ps1 for the app or .\Build.ps1 -Test for Checks.exe. Run ..\Checks.exe --formats for offline samples. To perform live HTTP and SOCKS5 tests, run ..\Checks.exe with a new, empty test folder as its sole argument and supply the subscription URL on standard input. This writes an encrypted test profile. Keep test folders private.
+Run `.\Build.ps1` from the repository root or the ZIP's `Source` folder. The output is `..\v2client.exe`. Place the engine next to it as `mihomo.exe`. The client checks its SHA-256 against the value in `Engine.cs`.
+
+For offline tests, run `.\Build.ps1 -Test` and then `..\Checks.exe --formats`. For live HTTP and SOCKS5 tests, pass an empty test folder to `..\Checks.exe` and supply the subscription URL on standard input. Keep the encrypted test profile private.
 
 The engine is the unmodified [Mihomo v1.19.35 Windows amd64 v1 release](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35). Its [source](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) and included Mihomo-LICENSE.txt cover the separate engine. The client was built independently.
+
+### Publishing
+
+Bump the assembly version and package a clean copy without personal data. Use PowerShell 7 and `Sign-Release.ps1` to sign the final ZIP. Keep the private key outside the repository and release folder. Publish `v2client-Windows-x64.zip` and `update.txt` under the stable tag `vX.Y.Z`. Forks need their own repository URL and verification key in `Updates.cs`.
 
 ## Emoji attribution
 

@@ -11,6 +11,25 @@ using System.Collections.Generic;
 using Microsoft.Win32;
 
 partial class App {
+ bool Locked{get{return s.RouteIndex<2;}}
+ bool AppsOff{get{return s.AppIndex==0;}}
+ ApplicationProfile Apps{get{return s.AppProfiles[s.AppIndex];}}
+ void SelectApps(int index){
+  s.AppIndex=index;s.Save();AppRows();Get<ScrollViewer>("P4").ScrollToTop();
+  Note(engine==null?"Profile saved.":"Changes apply after reconnecting.");
+ }
+ void MakeApps(bool copy){
+  var p=copy?Apps.Copy():new ApplicationProfile{Name=L("New profile")};
+  s.AddApplications(p,true);SelectApps(s.AppIndex);
+  Box("AppRename").Focus();Box("AppRename").SelectAll();
+ }
+ void RenameApps(){
+  if(AppsOff)return;
+  string name=Box("AppRename").Text.Trim();
+  if(name==""||s.AppProfiles.Any(p=>p!=Apps&&p.Name.Equals(name,StringComparison.OrdinalIgnoreCase)))
+   throw new ApplicationException("Enter a unique application profile name.");
+  Apps.Name=name;s.Save();AppRows();Note("Profile saved.");
+ }
  bool Off{get{return s.Routes[s.RouteIndex].Disabled;}}
  string sheet;
  string[] processNames=new string[0];
@@ -18,8 +37,7 @@ partial class App {
  bool filtering;
  int destination;
  static readonly string[] actions={"Through VPN","Direct","Block"};
- static readonly string[] fields={"Tunnel","Direct","Block"};
- static readonly char[] separators={',','\r','\n'};
+
  static readonly HashSet<string> reserved=new HashSet<string>(new[]{"svchost.exe","services.exe","lsass.exe","dllhost.exe","rundll32.exe","conhost.exe","taskhostw.exe","system.exe","mihomo.exe","v2client.exe","wininit.exe","csrss.exe","smss.exe","winlogon.exe","explorer.exe","system idle process.exe","registry.exe","memory compression.exe","secure system.exe"},StringComparer.OrdinalIgnoreCase);
  static bool Allowed(string name){
   return !reserved.Contains(name)&&Regex.IsMatch(name,@"^[\w. ()+&@#\x27-]+\.exe$",RegexOptions.IgnoreCase);
@@ -30,7 +48,10 @@ partial class App {
  void InitRoutingUI(){
   Box("RouteJson").TextChanged+=(o,e)=>Text("SheetStatus","");
   Click("ExportRoute",()=>OpenSheet("export"));
-  Click("AppProfile",()=>RouteMenu("AppProfile"));Click("AppNew",()=>{MakeRoute(false);Page(2);Box("RouteName").Focus();Box("RouteName").SelectAll();});
+  Click("AppProfile",()=>Menu(Btn("AppProfile"),s.AppProfiles.Select(p=>p.Name).ToArray(),s.AppIndex,SelectApps));
+  Click("AppNew",()=>MakeApps(false));Click("AppCopy",()=>MakeApps(true));
+  Click("AppDelete",()=>OpenSheet("deleteApps"));Click("AppSave",RenameApps);
+  Box("AppRename").KeyDown+=(o,e)=>{if(e.Key==Key.Enter){e.Handled=true;try{RenameApps();}catch(Exception ex){Error(ex);}}};
   Click("Running",()=>OpenSheet("apps"));
   Click("Browse",()=>{
    var dlg=new OpenFileDialog{Filter="Windows (*.exe)|*.exe",Multiselect=true,CheckFileExists=true};
@@ -69,19 +90,18 @@ partial class App {
  }
  void AppRows(){
   if(page!=4)return;
-  Get<TextBlock>("AppName").Text=s.Routes[s.RouteIndex].Name;
-  Text("AppTitle",Off?"Routing is disabled":"App rules");
-  Text("AppHint",Off?"All traffic handled by v2client uses the selected VPN server. Choose or create a profile to apply rules.":"Rules match the executable name and take priority over site and IP rules. Use TUN for apps that ignore the system proxy.");
-  Visible("AppCommands",!Off);
+  Get<TextBlock>("AppName").Text=Apps.Name;
+  Box("AppRename").Text=Apps.Name;
+  Visible("AppEdit",!AppsOff);
+  Text("AppTitle",AppsOff?"Application rules are disabled":"App rules");
+  Text("AppHint",AppsOff?"Apps follow Routing. Choose New to set rules for individual apps.":"Rules match the executable name and take priority over site and IP rules. Use TUN for apps that ignore the system proxy.");
+  Visible("AppCommands",!AppsOff);
   var list=Get<StackPanel>("AppList");list.Children.Clear();
-  Text("AppFoot",Off?"":engine!=null?"Changes apply after reconnecting.":"Other executables, including game launchers and helpers, follow normal routing until added separately.");
-  if(Off)return;
-  var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-  foreach(string part in order.Split('-')){
-   int idx=part=="proxy"?0:part=="direct"?1:2;
-   foreach(string raw in Box(fields[idx]).Text.Split(separators,StringSplitOptions.RemoveEmptyEntries)){
-    var v=raw.Trim();if(!v.StartsWith("app:",StringComparison.OrdinalIgnoreCase))continue;
-    var name=v.Substring(4);if(!seen.Add(name))continue;
+  Text("AppFoot",engine!=null?"Changes apply after reconnecting.":AppsOff?"":"Other executables, including game launchers and helpers, follow normal routing until added separately.");
+  if(AppsOff)return;
+  foreach(var pair in Apps.Rules.OrderBy(p=>p.Key,StringComparer.OrdinalIgnoreCase)){
+    int idx=pair.Value;
+    string name=pair.Key;
     var line=new DockPanel();
     var remove=new Button{Content=L("Remove"),Margin=new Thickness(8,0,0,0)};
     remove.Click+=(o,e)=>{try{AssignApps(new[]{name},-1);}catch(Exception ex){Error(ex);}};
@@ -91,24 +111,23 @@ partial class App {
     DockPanel.SetDock(choice,Dock.Right);line.Children.Add(choice);
     line.Children.Add(new TextBlock{Text=name,ToolTip=name,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,8,0)});
     list.Children.Add(new Border{Style=(Style)w.FindResource("CardStyle"),Child=line,Padding=new Thickness(14,9,10,9)});
-   }
   }
-  if(seen.Count==0)list.Children.Add(new TextBlock{Text=L("No applications added"),Margin=new Thickness(0,10,0,8)});
+  if(Apps.Rules.Count==0)list.Children.Add(new TextBlock{Text=L("No applications added"),Margin=new Thickness(0,10,0,8)});
  }
  void AssignApps(IEnumerable<string> names,int index){
-  if(Off)return;
-  if(routeDirty)Routing();
-  string[] before=fields.Select(n=>Box(n).Text).ToArray();
-  var targets=new HashSet<string>(names.Select(n=>"app:"+n),StringComparer.OrdinalIgnoreCase);
-  if(index>=0&&targets.Any(v=>!Allowed(v.Substring(4))))throw new ApplicationException("Choose a supported EXE. Shared Windows hosts cannot be added here.");
-  try{
-   for(int i=0;i<3;i++){
-    var items=before[i].Split(separators,StringSplitOptions.RemoveEmptyEntries).Select(v=>v.Trim()).Where(v=>v!=""&&!targets.Contains(v)).ToList();
-    if(index==i)items.AddRange(targets.OrderBy(x=>x));
-    Box(fields[i]).Text=string.Join("\r\n",items);
+  if(AppsOff)return;
+  var next=Apps.Copy();
+  foreach(var name in names){
+   if(index<0)next.Rules.Remove(name);
+   else{
+    if(!Allowed(name))throw new ApplicationException("Choose a supported EXE. Shared Windows hosts cannot be added here.");
+    next.Rules[name]=index;
    }
-   Routing();
-  }catch{for(int i=0;i<3;i++)Box(fields[i]).Text=before[i];throw;}
+  }
+  var previous=Apps;
+  s.AppProfiles[s.AppIndex]=next;
+  try{s.Save();}catch{s.AppProfiles[s.AppIndex]=previous;throw;}
+  AppRows();Note(engine==null?"Profile saved.":"Changes apply after reconnecting.");
  }
  void Visible(string name,bool value){Get<FrameworkElement>(name).Visibility=value?Visibility.Visible:Visibility.Collapsed;}
  public class RouteFile {public string Format;public RouteSet Route;}
@@ -128,9 +147,10 @@ partial class App {
   r.Name=r.Name.Trim();Geo.Validate(r);return r;
  }
  void OpenSheet(string kind,string[] files=null){
-  if(sheet!=null||Off&&kind!="import")return;
-  if(routeDirty&&kind!="delete")Routing();
-  bool apps=kind=="apps"||kind=="files",export=kind=="export",del=kind=="delete";
+  bool appPage=kind=="apps"||kind=="files"||kind=="deleteApps";
+  if(sheet!=null||(appPage?AppsOff:kind=="delete"?Locked:Off&&kind!="import"))return;
+  if(!appPage&&routeDirty&&kind!="delete")Routing();
+  bool apps=kind=="apps"||kind=="files",export=kind=="export",del=kind=="delete"||kind=="deleteApps";
   if(apps){
    processNames=files==null?RunningNames():files.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
    if(processNames.Any(n=>!Allowed(n)))throw new ApplicationException("Choose a supported EXE. Shared Windows hosts cannot be added here.");
@@ -138,8 +158,8 @@ partial class App {
   var json=Box("RouteJson");json.Text=export?ExportJson(s.Routes[s.RouteIndex]):"";json.IsReadOnly=export;
   sheet=kind;Text("SheetStatus","");
   Visible("AppSearch",apps);Visible("Processes",apps);Visible("Choices",apps);Visible("RouteJson",!apps&&!del);Visible("SheetFile",!apps&&!del);
-  Text("SheetTitle",apps?"Select an application":export?"Export routing profile":del?"Delete this routing profile?":"Import routing profile");
-  Text("SheetHint",apps?"Choose one or more executable names. Shared Windows hosts are excluded.":export?"Only routing rules, DNS, app names and geo settings are included. Check private addresses before sharing.":del?"The selected profile will be deleted. Other profiles will stay intact.":"Paste a v2client or Incy JSON profile, or open a file. Review DNS and geo URLs before use.");
+  Text("SheetTitle",apps?"Select an application":export?"Export routing profile":kind=="deleteApps"?"Delete this application profile?":del?"Delete this routing profile?":"Import routing profile");
+  Text("SheetHint",apps?"Choose one or more executable names. Shared Windows hosts are excluded.":export?"Includes routing, DNS and geo settings. Application profiles are separate.":del?"The selected profile will be deleted. Other profiles will stay intact.":"Paste a v2client or Incy JSON profile, or open a file. Review DNS and geo URLs before use.");
   Btn("SheetGo").Content=L(apps?"Add":export?"Copy JSON":del?"Delete profile":"Import profile");
   Btn("SheetCancel").Content=L(export?"Close":"Cancel");Btn("SheetFile").Content=L(export?"Save file":"Open file");
   if(apps){
@@ -175,8 +195,12 @@ partial class App {
    if(sheet=="import"){
     var r=ParseRoute(Box("RouteJson").Text);string stem=r.Name.Substring(0,Math.Min(45,r.Name.Length));int i=2;
     while(s.Routes.Any(x=>x.Name.Equals(r.Name,StringComparison.OrdinalIgnoreCase)))r.Name=stem+" "+i++;
-    s.Routes.Add(r);ChangeRoute(s.Routes.Count-1);Get<ScrollViewer>("P2").ScrollToTop();Note(engine==null?"Profile imported.":"Changes apply after reconnecting.");
-   }else if(sheet=="delete"&&!Off){
+    var apps=ApplicationProfile.Extract(r);
+    if(apps!=null)s.AddApplications(apps,false);
+    s.Routes.Add(r);ChangeRoute(s.Routes.Count-1);Get<ScrollViewer>("P2").ScrollToTop();Note(apps!=null?"App rules imported separately. Select them in Applications.":engine==null?"Profile imported.":"Changes apply after reconnecting.");
+   }else if(sheet=="deleteApps"&&!AppsOff){
+    s.AppProfiles.RemoveAt(s.AppIndex);SelectApps(0);
+   }else if(sheet=="delete"&&!Locked){
     s.Routes.RemoveAt(s.RouteIndex);routeDirty=false;ChangeRoute(0);
    }else if(sheet=="apps"||sheet=="files"){
     if(pickedApps.Count==0)throw new ApplicationException("Select a process first.");
