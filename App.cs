@@ -1,0 +1,349 @@
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using System.Windows.Markup;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Principal;
+using System.Diagnostics;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using Microsoft.Win32;
+using Forms=System.Windows.Forms;
+
+partial class App {
+ Window w;
+ Settings s;
+ Engine engine;
+ DateTime since;
+ bool busy,updating,closing;
+ int mode,policy;
+ Profile edit;
+ Forms.NotifyIcon tray;
+ Dictionary<string,int> delays=new Dictionary<string,int>();
+ Profile Current{get{return s.Profiles.Count>0?s.Profiles[s.Active]:null;}}
+ string Link{get{return Current==null?null:Current.Links[Current.Selected];}}
+ T Get<T>(string n)where T:class{return w.FindName(n) as T;}
+ Button Btn(string n){return Get<Button>(n);}
+ TextBox Box(string n){return Get<TextBox>(n);}
+ CheckBox Check(string n){return Get<CheckBox>(n);}
+ ListBox List(string n){return Get<ListBox>(n);}
+ void Text(string n,string v){var label=Get<TextBlock>(n);if(label.Text!=L(v))label.Text=L(v);}
+ Brush Brush(string key){return (Brush)w.Resources[key];}
+ void Note(string v){Text("Notice",v);}
+ void Error(Exception ex){Note(ex is ApplicationException?ex.Message:ex is WebException?"Network request failed. Check the URL, certificate and connection.":"Operation failed ("+ex.GetType().Name+"). Check your settings and folder permissions.");}
+ void Click(string n,Action a){Btn(n).Click+=(o,e)=>{try{a();}catch(Exception ex){Error(ex);}};}
+ void Toggle(string n,bool on){Btn(n).Background=on?Brush("Tint"):Brush("Raised");Btn(n).BorderBrush=on?Brush("Accent"):Brush("Line");}
+ void Theme(bool dark){
+  string[] names="Base Surface Ink Muted Card Raised Field Line Accent OnAccent Tint Good".Split();
+  string[] colors=(dark?"202020 272727 F7F7F7 B9B9B9 303030 393939 252525 474747 75C6FF 002C47 243F52 78DFAC":"F3F4F7 F9F9FA 1A1B1E 60646D FFFFFF FDFDFD F9FAFC E1E3E8 0067B8 FFFFFF E6F2FC 08794E").Split();
+  for(int i=0;i<names.Length;i++)w.Resources[names[i]]=new BrushConverter().ConvertFromString("#"+colors[i]);
+ }
+ void Page(int n){
+  EnterPage(n);page=n;MeterState();
+  for(int i=0;i<5;i++){Get<FrameworkElement>("P"+i).Visibility=n==i?Visibility.Visible:Visibility.Collapsed;Btn("N"+i).Background=n==i?Brush("Raised"):Brushes.Transparent;Btn("N"+i).Foreground=Brush("Ink");Btn("N"+i).Tag=n==i?"current":"";}
+  Text("Heading",new[]{"Home","Profiles","Routing","Settings","Applications"}[n]);
+  Btn("Add").Visibility=n<2?Visibility.Visible:Visibility.Collapsed;
+  if(n!=1)CloseEditor();
+  if(n==2&&ready&&!Off)GeoSummary();if(n==4)AppRows();
+  if(!busy)Note((n==2||n==4)&&engine!=null?"Changes apply after reconnecting.":Current==null&&n==0?"Add your first profile to connect.":engine!=null?"Select another server to switch. Profile and network changes require disconnecting.":n==0?(s.Mode==2?"Local proxy only. Choose Settings to route Windows traffic.":"Select a server or choose Fastest to test the profile."):n==1?"Select a profile to manage its servers.":n==2?"Valid routing changes save automatically.":"Changes save automatically.");
+ }
+ void Lock(bool b){
+  busy=b;bool unlocked=!b&&engine==null;
+  foreach(string n in "Add Choose Fast Use Refresh Edit Remove Import Profiles Network".Split())Get<FrameworkElement>(n).IsEnabled=unlocked;
+  List("Servers").Focusable=!b;
+  Btn("Last").IsEnabled=unlocked;Btn("Fast").IsEnabled=unlocked&&Current!=null;
+  Btn("Test").IsEnabled=!b&&Current!=null;
+  Btn("Connect").IsEnabled=(!b||engine!=null)&&Current!=null;
+  if(!b){navigating=false;Spinner(false);Status();ScheduleInstall();}
+ }
+ string[] modes={"System proxy","TUN","Local proxy"};
+ void Status(){
+  bool on=engine!=null;if(ready)Labels();
+  Text("Action",on?"Disconnect":"Connect");Text("State",on?"Connected":"Disconnected");
+  Get<System.Windows.Shapes.Ellipse>("Dot").Fill=Brush(on?"Good":"Muted");
+  UpdateEndpoint();CardDelay();
+  MeterState();
+  if(tray!=null&&tray.Visible&&tray.Icon!=(on?onlineIcon:idleIcon))tray.Icon=on?onlineIcon:idleIcon;
+  if(tray!=null)tray.Text="v2client • "+L(on?"Connected":"Disconnected");
+  if(!on){Text("Time","00:00:00");Text("Down","0 B/s");Text("Up","0 B/s");}
+ }
+ void Reload(){
+  updating=true;Btn("Last").Visibility=s.LastServer==""?Visibility.Collapsed:Visibility.Visible;Box("Search").Clear();
+  ProfileRows();
+  List("Profiles").SelectedIndex=Current==null?-1:s.Active;
+  Get<TextBlock>("Active").Text=Current==null?L("Add a profile"):Current.Name;
+  updating=false;Rows(true);Lock(false);
+ }
+ void ProfileRows(){
+  List("Profiles").ItemsSource=s.Profiles.Select((p,i)=>new{Title=(i==s.Active?"✓   ":"")+p.Name,Details=L(p.Url==""?"Manual":"Subscription")+"   ·   "+L("Servers")+" "+p.Links.Count+"   ·   "+p.Updated+"   "+L(p.Usage)+(p.Skipped>0?"   ·   "+p.Skipped+L(" skipped"):"")}).ToArray();
+ }
+ void Rows(bool reveal=false){
+  updating=true;
+  var list=List("Servers");var before=Child<ScrollViewer>(list);double offset=before==null?0:before.VerticalOffset;string search=Box("Search").Text.Trim();
+  var data=ServerRows().Where(row=>search.Length==0||row.Name.IndexOf(search,StringComparison.OrdinalIgnoreCase)>=0||row.Type.IndexOf(search,StringComparison.OrdinalIgnoreCase)>=0||row.Address.IndexOf(search,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+  var good=Brush("Good");var muted=Brush("Muted");
+  foreach(var row in data){
+   int ms;bool known=delays.TryGetValue(Current.Links[row.Index],out ms);
+   row.Tip=known?When(Current.Links[row.Index]):null;row.Delay=known?(ms>0?ms+" ms":L("Failed")):"—";row.Color=known&&ms>0?good:muted;
+  }
+  list.ItemsSource=data;list.SelectedIndex=Current==null?-1:Array.FindIndex(data,r=>r.Index==Current.Selected);
+  Text("Count",L("Servers")+"  ·  "+data.Length);updating=false;
+  if(reveal&&list.SelectedItem!=null)list.ScrollIntoView(list.SelectedItem);
+  else if(before!=null)before.ScrollToVerticalOffset(reveal?0:offset);
+ }
+ void SelectProfile(int i){
+  if(i<0||busy||engine!=null)return;
+  s.Active=i;s.Save();Reload();Page(0);Note("Profile selected.");
+ }
+ void Editor(Profile p){
+  if(busy||engine!=null)return;Page(1);edit=p;
+  Box("Label").Text=p==null?"Profile "+(s.Profiles.Count+1):p.Name;
+  Box("Input").Text=p==null?"":p.Url==""?string.Join(Environment.NewLine,p.Links):p.Url;
+  Check("Manual").IsChecked=p!=null&&p.Url=="";
+  Get<Border>("Editor").Visibility=Visibility.Visible;Box("Input").Focus();
+  Note("Paste an HTTPS subscription, or select individual links and paste one per line.");
+ }
+ void CloseEditor(){Box("Input").Clear();edit=null;Get<Border>("Editor").Visibility=Visibility.Collapsed;}
+ async Task<bool> Import(Profile old,string label,string input,bool subscription,bool defer=false){
+  CancelAuto();Lock(true);Note("Reading profile…");
+  try{
+   var p=await Task.Run(()=>Profile.Import(label,input,subscription));
+   if(old!=null){
+    foreach(var item in old.Links)Forget(item);
+    string previous=old.Links[old.Selected];
+    int i=MatchLink(p.Links,previous);
+    p.Selected=i<0?0:i;
+    if(old.Links.Contains(s.LastServer)){
+     int last=MatchLink(p.Links,s.LastServer);
+     s.LastServer=last>=0?p.Links[last]:"";
+    }
+    s.Profiles[s.Profiles.IndexOf(old)]=p;
+   }else{s.Profiles.Add(p);s.Active=s.Profiles.Count-1;}
+   s.Save();CloseEditor();Reload();Page(0);
+   if(subscription&&old!=null&&!defer)StartAuto(p);
+   Note(p.Links.Count+" servers saved."+(p.Skipped>0?" Skipped "+p.Skipped+" unsupported or malformed entries.":""));return true;
+  }catch(Exception ex){Error(ex);return false;}finally{Lock(false);}
+ }
+ Profile Pick(){int i=List("Profiles").SelectedIndex;return i<0?null:s.Profiles[i];}
+ void Choose(){
+  if(Current==null){Editor(null);return;}
+  Menu(Btn("Choose"),s.Profiles.Select(p=>p.Name).ToArray(),s.Active,SelectProfile);
+ }
+ static string ServerKey(string link){
+  var m=Profile.Parse(link);return m["type"]+"|"+m["server"]+"|"+m["port"];
+ }
+ void ShowLast(){
+  if(engine!=null||busy)return;
+  for(int n=0;n<s.Profiles.Count;n++){
+   int idx=s.Profiles[n].Links.FindIndex(l=>l==s.LastServer);
+   if(idx>=0){s.Profiles[n].Selected=idx;SelectProfile(n);return;}
+  }
+  Note("The last connected server is no longer available.");
+ }
+ async void Test(bool fastest){
+  if(Current==null||busy||testing||fastest&&engine!=null)return;
+  if(autoRunning&&!fastest){Note("Automatic latency check in progress…");return;}
+  CancelAuto();testing=true;Lock(true);Note("Testing HTTPS through each server…");
+  try{
+   var links=Current.Links.ToArray();var times=new int[links.Length];var timestamps=new DateTime[links.Length];int count=0;
+   var session=engine;
+   var config=new Settings();config.Profiles.Add(new Profile{Links=links.ToList()});
+   await Task.Run(()=>{
+    using(var batch=session==null?new Engine():null){
+     if(batch!=null){Engine.Verify();batch.Start(config,links[0],true,false,true);}
+     var shared=session??batch;
+     Parallel.For(0,links.Length,new ParallelOptions{MaxDegreeOfParallelism=4},(i,loop)=>{
+      if(closing||session!=null&&engine!=session){loop.Stop();return;}
+      try{times[i]=shared.Delay(Engine.Node(i));}catch{}
+      timestamps[i]=DateTime.Now;
+      int n=Interlocked.Increment(ref count);
+      if(n%Math.Max(1,links.Length/50)==0)w.Dispatcher.BeginInvoke(new Action(()=>{if(testing)Note("Tested "+n+" of "+links.Length+" servers…");}));
+     });
+    }
+   });
+   if(closing||session!=null&&session!=engine)return;
+   for(int i=0;i<links.Length;i++){delays[links[i]]=times[i];samples[links[i]]=timestamps[i];}
+   int passed=times.Count(x=>x>0);
+   if(fastest&&passed>0){Current.Selected=Array.IndexOf(times,times.Where(x=>x>0).Min());s.Save();Box("Search").Clear();}
+   Rows(fastest);
+   Note(passed+" of "+links.Length+" passed HTTPS checks."+(fastest&&passed>0?" Fastest server selected.":""));
+  }catch(Exception ex){Error(ex);}finally{testing=false;Lock(false);}
+ }
+ static bool Admin(){return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);}
+ async void SwitchServer(int index){
+  if(engine==null||busy||closing)return;
+  var live=engine;var profile=Current;
+  int old=profile.Selected;var link=profile.Links[index];
+  Lock(true);Working("Switching…");Note("Checking the new server. Your current server is still active.");
+  try{
+   int ms;
+   try{ms=await Task.Run(()=>live.Delay(Engine.Node(index)));}
+   catch{
+    if(live==engine){Record(link,0);Rows();Note("This server failed the HTTPS check. Your previous server is still selected.");}
+    return;
+   }
+   if(closing||engine!=live)return;
+   bool changed=false;
+   try{await Task.Run(()=>live.Select(index));changed=true;}catch{}
+   if(!changed){
+    if(engine!=live||closing)return;
+    try{await Task.Run(()=>live.Select(old));if(live==engine)Note("Switch failed. The previous server was restored.");}
+    catch{if(engine==live){Stop();Note("Server selection could not be verified. Disconnected.");}}
+    return;
+   }
+   if(closing||engine!=live)return;
+   profile.Selected=index;s.LastServer=link;Record(link,ms);
+   bool saved=true;try{s.Save();}catch{saved=false;}
+   Rows();Status();
+   Note("Switched servers. Refreshing connections that used the previous server…");
+   bool closed=await Task.Run(()=>live.CloseOldStreams(old));
+   if(live==engine)Note(!saved?"Switched, but the new selection could not be saved.":closed?"Server switched. Your routing profile is unchanged.":"Server switched. Some existing connections may use the previous server until reopened.");
+  }catch(Exception e){if(live==engine)Error(e);}
+  finally{if(!closing&&engine==live)Lock(false);}
+ }
+ async void Connect(){await ConnectCore();}
+ async Task ConnectCore(){
+  if((busy&&engine==null)||Current==null)return;
+  if(engine!=null){Stop();Note("Disconnected.");return;}
+  try{if(networkDirty)SaveSettings();if(routeDirty)Routing();}catch(Exception ex){Error(ex);return;}
+  if(s.Mode==1&&!elevated){Show();Page(3);Get<ScrollViewer>("P3").ScrollToTop();Note("TUN requires administrator rights.");return;}
+  CancelAuto();Lock(true);Working("Connecting…");Note("Loading routing data and checking the selected server…");
+  Engine next=new Engine();string link=Link;
+  var config=new Settings{Port=s.Port,Mode=s.Mode,Dns=s.Dns};
+  config.Profiles.Add(new Profile{Links=new List<string>(Current.Links),Selected=Current.Selected});
+  config.Routes.Add(s.Routes[s.RouteIndex].Copy());config.UseRoute(0);
+  sessionRoute=config.Routes[0].Name;
+  try{
+   int ms=await Task.Run(()=>{
+    if(Engine.Rules(config).Any(v=>v.StartsWith("PROCESS-NAME,")))Engine.CheckDetection();else Engine.Verify();
+    var t=new TcpListener(IPAddress.Loopback,s.Port);
+    try{t.ExclusiveAddressUse=true;t.Start();}catch(SocketException){throw new ApplicationException("Local port unavailable. Change the port in Settings.");}finally{t.Stop();}
+    next.Start(config,link,false,false);
+    if(next.Selected()!=Engine.Node(config.Profiles[config.Active].Selected))next.Select(config.Profiles[config.Active].Selected);
+    return next.Delay();
+   });
+   if(closing||!next.Alive)throw new ApplicationException("The engine stopped.");
+   WatchEngine(next);
+   if(s.Mode==0)SystemProxy.Enable(s.Port);
+   s.LastServer=link;s.Save();Btn("Last").Visibility=Visibility.Visible;engine=next;since=DateTime.UtcNow;duration.Restart();Record(link,ms);Rows();
+   Note(next.SkippedCount>0?next.SkippedCount+" unsupported server(s) skipped. Other servers remain available.":s.Mode==2?"HTTP / SOCKS5 listening on 127.0.0.1:"+s.Port:s.Mode==0?"Windows proxy enabled for apps that follow system proxy settings.":"TUN session started. Routing rules are active.");
+  }catch(Exception ex){engine=null;MeterState();duration.Reset();next.Dispose();SystemProxy.Restore();Error(ex);}finally{Lock(false);}
+ }
+ void Stop(){
+  CancelAuto();navigating=false;Spinner(false);var old=engine;engine=null;MeterState();duration.Reset();
+  try{SystemProxy.Restore();}finally{if(old!=null){old.Dispose();if(!old.ShutdownConfirmed)MessageBox.Show(w,L("Could not confirm engine shutdown. Check Task Manager."),"v2client");}Lock(testing);if(testing)Status();}
+ }
+ void Mode(int i){
+  Get<FrameworkElement>("Privilege").Visibility=i==1&&!elevated?Visibility.Visible:Visibility.Collapsed;
+  mode=i;for(int j=0;j<3;j++)Toggle("M"+j,i==j);
+  Text("ModeHint",new[]{"Route apps that use the Windows proxy. Other apps and UDP may connect directly.","Route device traffic through a virtual adapter. This changes Windows routes and DNS handling.","Listen on 127.0.0.1 only. Configure your app to use the HTTP or SOCKS5 port below."}[i]);
+ }
+ void Policy(int n){policy=n;Toggle("All",n==0);Toggle("Split",n==1);}
+ void SaveSettings(){
+  int n;Uri dns;
+  if(!int.TryParse(Box("Port").Text,out n)||n<1024||n>65535)throw new ApplicationException("Use a port between 1024 and 65535.");
+  if(!Uri.TryCreate(Box("Dns").Text.Trim(),UriKind.Absolute,out dns)||dns.Scheme!="https"||dns.Fragment!=""||dns.UserInfo!="")throw new ApplicationException("Enter a valid HTTPS DNS endpoint.");
+  s.Dns=dns.AbsoluteUri;s.Mode=mode;s.Port=n;networkDirty=false;
+  s.Tray=Check("Tray").IsChecked==true;s.AutoConnect=Check("AutoConnect").IsChecked==true;s.AutoRefresh=Check("AutoRefresh").IsChecked==true;
+  s.Save();Status();Note("Settings saved.");
+ }
+ void Show(){
+  w.Show();if(w.WindowState==WindowState.Minimized)w.WindowState=s.Maximized?WindowState.Maximized:WindowState.Normal;w.Activate();
+ }
+ void Setup(){
+  w=(Window)XamlReader.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("Layout.xaml"));
+  InitLanguage();LoadBrand();ObserveWindow();Polish();SetupUpdates();InitRoutingUI();Click("Detect",DetectApps);
+  Theme((int)Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1)==0);
+  for(int i=0;i<5;i++){int n=i;Click("N"+i,()=>Page(n));if(i<3)Click("M"+i,()=>{Mode(n);s.Mode=n;s.Save();Status();Note("Connection mode saved.");});}
+  Click("Connect",Connect);Click("Last",ShowLast);
+  Btn("Last").Visibility=s.LastServer==""?Visibility.Collapsed:Visibility.Visible;Click("Choose",Choose);Click("Test",()=>Test(false));Click("Fast",()=>Test(true));
+  Click("Add",()=>Editor(null));Click("Cancel",CloseEditor);
+  Click("Import",async()=>await Import(edit,Box("Label").Text,Box("Input").Text,Check("Manual").IsChecked!=true));
+  Click("Use",()=>SelectProfile(List("Profiles").SelectedIndex));
+  Click("Edit",()=>{if(Pick()!=null)Editor(Pick());});
+  Click("Refresh",async()=>{var p=Pick();if(p==null||p.Url==""){Note("Select a subscription to refresh.");return;}await Import(p,p.Name,p.Url,true);});
+  Click("Remove",()=>{
+   var p=Pick();if(p==null||MessageBox.Show(w,L("Remove this profile from v2client?"),L("Remove profile"),MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+   var old=Current;foreach(var item in p.Links)Forget(item);s.Profiles.Remove(p);if(!s.Profiles.Any(profile=>profile.Links.Contains(s.LastServer)))s.LastServer="";s.Active=Math.Max(0,s.Profiles.IndexOf(old));s.Save();CloseEditor();Reload();Note("Profile removed.");
+  });
+  Box("Search").TextChanged+=(o,e)=>{if(!updating)Rows(true);};
+  List("Servers").SelectionChanged+=(o,e)=>{
+   if(updating||Current==null)return;
+   var row=List("Servers").SelectedItem as ServerRow;
+   if(busy||engine!=null){
+    var l=List("Servers");updating=true;
+    l.SelectedItem=l.Items.Cast<ServerRow>().FirstOrDefault(t=>t.Index==Current.Selected);
+    updating=false;
+    if(!busy&&engine!=null&&row!=null&&row.Index!=Current.Selected)SwitchServer(row.Index);
+    return;
+   }
+   if(row==null)return;Current.Selected=row.Index;Status();try{s.Save();}catch(Exception ex){Error(ex);}
+  };
+  Click("All",()=>{Policy(0);DirtyRoute();});Click("Split",()=>{Policy(1);DirtyRoute();});Click("Apply",Routing);Click("Save",SaveSettings);
+  Box("Block").Text=s.Block;Box("Tunnel").Text=s.Tunnel;Box("Direct").Text=s.Direct;Check("Lan").IsChecked=s.Lan;
+  Box("Port").Text=s.Port.ToString();Box("Dns").Text=s.Dns;Check("AutoConnect").IsChecked=s.AutoConnect;Check("AutoRefresh").IsChecked=s.AutoRefresh;Check("Tray").IsChecked=s.Tray;
+  Mode(s.Mode);Policy(s.Policy);Reload();Page(0);InitDesktop();InitView();Note(Current==null?"Add your first profile to connect.":s.Mode==2?"Local proxy only. Choose Settings to route Windows traffic.":"Select a server or choose Fastest to test the profile.");
+ }
+ void Render(string dir){
+  w.Width=974;w.Height=738;
+  for(int i=0;i<5;i++){
+   Page(i);
+   var panel=(FrameworkElement)w.Content;
+   panel.Measure(new Size(960,700));panel.Arrange(new Rect(0,0,960,700));panel.UpdateLayout();
+   var bmp=new RenderTargetBitmap(960,700,96,96,PixelFormats.Pbgra32);bmp.Render(panel);
+   var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));using(var f=File.Create(Path.Combine(dir,"screen"+i+".png")))png.Save(f);
+  }
+ }
+ void Run(string[] args){
+  Job.Init();s=Settings.Load();var app=new Application();Setup();
+  if(args.Length==2&&args[0]=="--preview"){Render(args[1]);return;}
+  SystemProxy.Restore();TraySetup();
+  app.SessionEnding+=(o,e)=>{quit=true;};
+  SystemEvents.UserPreferenceChanged+=(o,e)=>{if(!closing)w.Dispatcher.BeginInvoke(new Action(()=>{if(!closing)Appearance();}));};
+
+  bool updated=args.Contains("--updated");bool login=args.Contains("--startup");
+  app.Startup+=async(o,e)=>{
+   UpdateStartup();if(updated?!args.Contains("tray"):!login||!s.StartHidden||s.Mode==1&&!elevated&&s.AutoConnect)w.Show();else new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
+   if(updated){SayUpdate("Update installed.");return;}
+   if(Current==null)return;
+   if(login&&(s.AutoConnect||s.AutoRefresh))await Task.Delay(3500);
+   if(closing||busy||engine!=null||Current==null)return;
+   bool synced=false;
+   if(s.AutoRefresh&&Current.Url!=""){
+    synced=await Import(Current,Current.Name,Current.Url,true,true);
+    if(!synced)Note("Refresh failed. Using the last saved profile.");
+   }
+   if(s.AutoConnect&&!closing&&engine==null&&!busy)await ConnectCore();
+   if(synced&&!closing)StartAuto(Current);
+  };
+  app.Run();
+ }
+ [System.Runtime.InteropServices.DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr handle,int attribute,ref int value,int size);
+ [STAThread]static void Main(string[] args){
+  int pid;
+  if(args.Length>=2&&args[0]=="--updated"&&(!int.TryParse(args[1],out pid)||!WaitAfterUpdate(pid)))return;
+  if(args.Length==2&&args[0]=="--watch"&&int.TryParse(args[1],out pid)){try{SystemProxy.Watch(pid);}catch{}return;}
+  if(args.Length==2&&args[0]=="--resume"&&(!int.TryParse(args[1],out pid)||!WaitForRestart(pid)))return;
+  ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+  bool owner;using(var mutex=new Mutex(true,@"Local\Lumen_764603B0",out owner)){
+   if(!owner){
+    if(args.Length==0){try{using(var signal=EventWaitHandle.OpenExisting(@"Local\v2client_Activate"))signal.Set();}catch{MessageBox.Show("Close the previous VPN client before starting v2client.");}}
+    return;
+   }
+   wake=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\v2client_Activate");
+   try{new App().Run(args);}
+   catch(Exception ex){
+    if(args.Length==2&&args[0]=="--preview")File.WriteAllText(Path.Combine(args[1],"failure.txt"),ex.ToString());
+    else MessageBox.Show("v2client stopped ("+ex.GetType().Name+"). Check that the folder is writable and the profile belongs to this Windows account.","v2client");
+   }finally{if(args.Length==0||args[0]=="--startup")SystemProxy.Restore();}
+  }
+ }
+}
