@@ -31,4 +31,4 @@ System proxy is the default. For apps that ignore the Windows proxy, choose TUN 
 
 [Build from source](Guide.md#source-and-build) · [Updates](Guide.md#updates)
 
-<sub>Developed with OpenAI Codex.</sub>
+<sub>developed with OpenAI Codex. IDGAF</sub>
