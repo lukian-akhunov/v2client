@@ -21,7 +21,7 @@ sealed class TunnelRequest {
  public static TunnelRequest Create(Settings s){
   var route=Engine.Route(s);
   var profile=s.Profiles[s.Active];
-  var request=new TunnelRequest{Version=1,Port=s.Port,Dns=s.Dns,Links=profile.Links,Selected=profile.Selected,
+  var request=new TunnelRequest{Version=2,Port=s.Port,Dns=s.Dns,Links=profile.Links,Selected=profile.Selected,
    Route=route,Apps=s.AppIndex==0?null:s.AppProfiles[s.AppIndex],Groups=new Dictionary<string,List<string>>()};
   if(Geo.Needed(route)){
    var data=Geo.Load(route);
@@ -33,14 +33,18 @@ sealed class TunnelRequest {
  }
  public Settings Build(){
   Uri endpoint;
-  if(Groups==null||Version!=1||Port<1024||Port>65535||Selected<0||Selected>=Links.Count||Links.Count>10000||
+  if((Version!=1&&Version!=2)||Groups==null||Links==null||Route==null||Port<1024||Port>65535||Selected<0||Selected>=Links.Count||Links.Count>10000||
    !Uri.TryCreate(Dns,UriKind.Absolute,out endpoint)||endpoint.Scheme!="https"||endpoint.Fragment!=""||endpoint.UserInfo!="")
    throw new InvalidDataException();
+  if(Apps!=null&&(Apps.Name==null||Apps.Rules==null||Apps.Rules.Any(x=>x.Value<0||x.Value>2)))throw new InvalidDataException();
   Geo.Validate(Route);
+  var required=new HashSet<string>(Engine.RouteRules(Route).Where(x=>x.StartsWith("RULE-SET,")).Select(x=>x.Split(',')[1]));
+  if(!required.SetEquals(Groups.Keys))throw new InvalidDataException();
   foreach(var pair in Groups){
+   if(pair.Value==null)throw new InvalidDataException();
    bool ip=pair.Key.StartsWith("geoip:",StringComparison.Ordinal);
    foreach(string row in pair.Value){
-    if(row.Length>8192||row.IndexOfAny(new[]{'\0','\r','\n'})>=0)throw new InvalidDataException();
+    if(string.IsNullOrEmpty(row)||row.Length>8192||row.IndexOfAny(new[]{'\0','\r','\n'})>=0)throw new InvalidDataException();
     if(ip){
      var parts=row.Split('/');System.Net.IPAddress address;int bits;
      if(parts.Length!=2||!System.Net.IPAddress.TryParse(parts[0],out address)||!int.TryParse(parts[1],out bits)||bits<0||bits>address.GetAddressBytes().Length*8)throw new InvalidDataException();
@@ -48,7 +52,7 @@ sealed class TunnelRequest {
    }
   }
   foreach(string link in Links){
-   if(link.Length>65536)throw new InvalidDataException();
+   if(string.IsNullOrEmpty(link)||link.Length>65536)throw new InvalidDataException();
    var node=Profile.Parse(link);
    if(node.ContainsKey("plugin")){
     var opts=(Dictionary<string,object>)node["plugin-opts"];
@@ -76,7 +80,10 @@ static class Frames {
   var watch=System.Diagnostics.Stopwatch.StartNew();
   for(;;){
    var handle=CreateFile(@"\\.\pipe\"+name,(int)(PipeAccessRights.ReadWrite|PipeAccessRights.Synchronize),0,IntPtr.Zero,3,overlapped|sqos|identify,IntPtr.Zero);
-   if(!handle.IsInvalid)return new NamedPipeClientStream(PipeDirection.InOut,true,true,handle);
+   if(!handle.IsInvalid){
+    try{return new NamedPipeClientStream(PipeDirection.InOut,true,true,handle);}
+    catch{handle.Dispose();throw;}
+   }
    int error=System.Runtime.InteropServices.Marshal.GetLastWin32Error();
    handle.Dispose();
    if((error!=2&&error!=231)||watch.ElapsedMilliseconds>3500)throw new IOException();
@@ -85,8 +92,15 @@ static class Frames {
  }
  public static void Write(PipeStream pipe,string value){
   var bytes=Encoding.UTF8.GetBytes(value);
-  if(bytes.Length>Max)throw new InvalidDataException();
-  WriteBytes(pipe,BitConverter.GetBytes(bytes.Length));WriteBytes(pipe,bytes);
+  if(bytes.Length==0||bytes.Length>Max)throw new InvalidDataException();
+  if(bytes.Length<256){
+   var frame=new byte[bytes.Length+4];
+   Buffer.BlockCopy(BitConverter.GetBytes(bytes.Length),0,frame,0,4);
+   Buffer.BlockCopy(bytes,0,frame,4,bytes.Length);
+   WriteBytes(pipe,frame);
+  }else{
+   WriteBytes(pipe,BitConverter.GetBytes(bytes.Length));WriteBytes(pipe,bytes);
+  }
  }
  static void WriteBytes(PipeStream pipe,byte[] buf){
   if(!pipe.WriteAsync(buf,0,buf.Length).Wait(15000))throw new TimeoutException();
@@ -104,8 +118,9 @@ static class Frames {
   return buf;
  }
  public static string Read(PipeStream pipe,int limit,int timeout){
+  var clock=System.Diagnostics.Stopwatch.StartNew();
   int size=BitConverter.ToInt32(ReadBytes(pipe,4,timeout),0);
   if(size<1||size>limit||size>Max)throw new InvalidDataException();
-  return new UTF8Encoding(false,true).GetString(ReadBytes(pipe,size,timeout));
+  return new UTF8Encoding(false,true).GetString(ReadBytes(pipe,size,Math.Max(1,timeout-(int)clock.ElapsedMilliseconds)));
  }
 }

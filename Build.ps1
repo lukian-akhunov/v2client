@@ -5,7 +5,7 @@ $fw="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $refs=@('System.ServiceProcess','System.Web.Extensions','System.Web','System.Security','System.Drawing','System.Windows.Forms','System.IO.Compression')|ForEach-Object {"/r:$fw\$_.dll"}
 $refs+=@('PresentationFramework','PresentationCore','WindowsBase','System.Xaml')|ForEach-Object {if(Test-Path "$fw\WPF\$_.dll"){"/r:$fw\WPF\$_.dll"}else{"/r:$fw\$_.dll"}}
 if($Test){
- & "$fw\csc.exe" /codepage:65001 /nologo /platform:x64 /optimize+ /define:CHECKS /out:..\Checks.exe @refs Profiles.cs Engine.cs Traffic.cs Detection.cs Geo.cs TunnelProtocol.cs TunnelService.cs /main:Checks Checks.cs
+ & "$fw\csc.exe" /codepage:65001 /nologo /platform:x64 /optimize+ /define:CHECKS /out:..\Checks.exe @refs Profiles.cs Engine.cs Traffic.cs Detection.cs Geo.cs TunnelProtocol.cs TunnelService.cs TunnelClient.cs TunnelSetup.cs /main:Checks Checks.cs
 }else{
  & "$fw\csc.exe" /codepage:65001 /nologo /platform:x64 /optimize+ /define:SERVICE /target:exe /out:..\TunnelService.exe @refs Profiles.cs Engine.cs Traffic.cs Detection.cs Geo.cs TunnelProtocol.cs TunnelService.cs
  if($LASTEXITCODE){throw 'Service compilation failed'}

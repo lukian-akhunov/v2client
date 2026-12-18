@@ -1,4 +1,4 @@
-# v2client 2.9.0 for Windows 11
+# v2client 2.9.1 for Windows 11
 
 Extract the ZIP to a writable folder and keep `v2client.exe` next to `mihomo.exe`. You need Windows 11 x64, .NET Framework 4.8 and your own subscription or server links.
 
@@ -49,11 +49,11 @@ Under **Settings**, choose Windows default, English or Russian for the interface
 | --- | --- |
 | Local proxy | Point a compatible application to HTTP or SOCKS5 at 127.0.0.1 port 17890. Use remote DNS with SOCKS5 where available. Other applications keep their normal routes. |
 | System proxy, default | Changes the current user's Windows proxy while connected. Only apps that honor it are covered. UDP, DNS and apps with independent proxy settings can bypass it. Existing PAC scripts or organization policies may interfere. |
-| TUN | Install the optional service below or choose **Restart as administrator** for this session. This mode requests a virtual adapter, automatic and strict routes, port 53 interception and DNS over HTTPS. This changes device networking. It has only been configuration-tested. |
+| TUN | Install the optional service below or choose **Restart as administrator** for this session. This mode requests a virtual adapter, automatic and strict routes, port 53 interception and DNS over HTTPS. This changes device networking. |
 
 Local and system modes expose an unauthenticated loopback port to other programs on this PC. Use the client on a trusted machine. The Connected status reflects a running engine and successful initial relay check. It cannot certify every app's path. **There is no kill switch.** Normal traffic can resume on disconnect or failure.
 
-### TUN service mode (preview)
+### TUN service mode
 
 1. If you enabled **Run this program as an administrator** in the EXE's Compatibility tab, clear it first. Quit v2client from the tray and reopen it normally.
 2. Choose **Settings → TUN → Install service**. Confirm the Windows prompt with the same administrator account. Only one account can install and use this service per PC.
@@ -61,7 +61,9 @@ Local and system modes expose an unauthenticated loopback port to other programs
 
 Windows starts **v2client Tunnel** (V2ClientTunnel) as LocalSystem. It runs its own hash-checked copy of Mihomo in Program Files during TUN sessions. The desktop client sends the selected connection's server links and routing rules over a local pipe restricted to the installing account and SYSTEM. The service rebuilds the configuration in memory. It does not need the subscription URL or the saved profile database. Some Shadowsocks plugins are unsupported in service mode.
 
-Disconnect before choosing **Settings → TUN → Remove service**. Remove the service before deleting the portable folder. Portable updates do not replace the privileged copy. To update that copy, remove and reinstall the service. This preview still needs verification on a live Windows TUN adapter. After testing, confirm that DNS and routes return to normal on disconnect.
+**Upgrading from 2.9.0** — Disconnect and choose **Update service** in Settings. Approve the Windows prompt. The installer replaces the service and keeps the existing connection profiles. If you already removed the preview service, choose **Install service** instead. A stopped service can be started from the same panel.
+
+**Disconnecting** — Disconnect or choose **Quit** from the tray to end the session. Closing the window can leave the connection active if Close to tray is enabled. The service stays idle for the next session. To uninstall, disconnect and choose **Settings → TUN → Remove service** before deleting the portable folder. If shutdown cannot be confirmed, check the network adapter, DNS and routes before reconnecting.
 
 ## Connections
 
@@ -115,7 +117,7 @@ If a port is busy, choose another in Settings. If the Windows proxy remains set 
 
 Run `.\Build.ps1` from the repository root or the ZIP's `Source` folder. The output is `..\v2client.exe`. Place the engine next to it as `mihomo.exe`. The client checks its SHA-256 against the value in `Engine.cs`.
 
-With the bundled Geo data in the output directory, run `..\Checks.exe --service-geo` after the test build to validate Default Russia with application rules. For offline tests, run `.\Build.ps1 -Test` and then `..\Checks.exe --formats`. For live HTTP and SOCKS5 tests, pass an empty test folder to `..\Checks.exe` and supply the subscription URL on standard input. Keep the encrypted test data private.
+Run `..\Checks.exe --service` to exercise local IPC, concurrent probes and shutdown without changing Windows routes. With the bundled Geo data in the output directory, run `..\Checks.exe --service-geo` after the test build to validate Default Russia with application rules. For offline tests, run `.\Build.ps1 -Test` and then `..\Checks.exe --formats`. For live HTTP and SOCKS5 tests, pass an empty test folder to `..\Checks.exe` and supply the subscription URL on standard input. Keep the encrypted test data private.
 
 The engine is the unmodified [Mihomo v1.19.35 Windows amd64 v1 release](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35). Its [source](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) and included Mihomo-LICENSE.txt cover the separate engine. The client was built independently.
 

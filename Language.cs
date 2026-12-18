@@ -328,7 +328,16 @@ Install service|Установить службу
 Remove service|Удалить службу
 Service installed. Clear Run this program as an administrator in Compatibility and restart normally.|Служба установлена. Снимите флажок «Запускать эту программу от имени администратора» в разделе «Совместимость» и перезапустите клиент.
 Service mode is ready. TUN can connect without an administrator prompt.|Служба работает. Для подключения TUN больше не нужно подтверждение администратора.
-The service is stopped. Remove and reinstall it or restart Windows.|Служба остановлена. Переустановите её или перезагрузите Windows.
+The TUN service is stopped. Start it to connect without elevating the client.|Служба TUN остановлена. Запустите её, чтобы подключаться без повышения прав клиента.
+Update service|Обновить службу
+Disconnecting…|Отключение…
+Start service|Запустить службу
+The TUN service belongs to another installation or Windows account.|Служба TUN принадлежит другой установке или учётной записи Windows.
+Update the preview service once to use the new TUN controls.|Чтобы использовать новую версию TUN, обновите службу предрелиза.
+Update and restart the TUN service? This will disconnect any active service session.|Обновить и перезапустить службу TUN? Текущее подключение через службу будет прервано.
+Start the TUN service?|Запустить службу TUN?
+TUN service is ready.|Служба TUN готова к работе.
+Check the TUN service in Settings.|Проверьте состояние службы TUN в настройках.
 Install the TUN service once to connect without running v2client as administrator.|Установите службу TUN один раз, чтобы подключаться без запуска v2client от имени администратора.
 Install the Windows service for this account? It starts with Windows and runs Mihomo only during a TUN session.|Установить службу Windows для этой учётной записи? Служба запускается вместе с Windows и включает Mihomo только на время подключения TUN.
 Remove the TUN service? Future TUN sessions will require administrator rights.|Удалить службу TUN? Для следующих подключений TUN потребуются права администратора.

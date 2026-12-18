@@ -241,7 +241,9 @@ partial class App {
   w.Closing+=(o,e)=>{
    try{Flush();}catch(Exception ex){Error(ex);}
    if(!quit&&s.CloseToTray){e.Cancel=true;w.Hide();return;}
-   closing=true;if(wakeListener!=null)wakeListener.Unregister(null);persist.Stop();tray.Visible=false;Stop();tray.Dispose();idleIcon.Dispose();onlineIcon.Dispose();
+   closing=true;if(wakeListener!=null)wakeListener.Unregister(null);persist.Stop();tray.Visible=false;
+   try{FinishTunnel();Stop();}
+   finally{tray.ContextMenuStrip.Dispose();tray.Dispose();idleIcon.Dispose();onlineIcon.Dispose();}
   };
  }
 }

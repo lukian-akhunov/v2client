@@ -16,10 +16,22 @@ static class TunnelSetup {
  public static string Sid {get{return WindowsIdentity.GetCurrent().User.Value;}}
  static string Command {get{return "\""+Host+"\" "+Sid;}}
  public static bool Installed {
-  get{using(var key=Registry.LocalMachine.OpenSubKey(Key))return key!=null&&String.Equals(key.GetValue("ImagePath") as string,Command,StringComparison.OrdinalIgnoreCase);}
+  get{
+   try{using(var key=Registry.LocalMachine.OpenSubKey(Key))return key!=null&&String.Equals(key.GetValue("ImagePath") as string,Command,StringComparison.OrdinalIgnoreCase);}
+   catch{return false;}
+  }
+ }
+ public static bool Exists {
+  get{try{using(var key=Registry.LocalMachine.OpenSubKey(Key))return key!=null;}catch{return true;}}
+ }
+ public static bool Current {
+  get{
+   try{using(var key=Registry.LocalMachine.OpenSubKey(Key))return Installed&&key!=null&&Equals(key.GetValue("V2ClientProtocol"),2);}
+   catch{return false;}
+  }
  }
  public static bool Running {
-  get{try{using(var sc=new ServiceController(Name))return Installed&&sc.Status==ServiceControllerStatus.Running;}catch{return false;}}
+  get{try{using(var sc=new ServiceController(Name))return Current&&sc.Status==ServiceControllerStatus.Running;}catch{return false;}}
  }
  [DllImport("advapi32.dll",SetLastError=true)]
  static extern bool QueryServiceStatusEx(IntPtr handle,int level,[Out] int[] data,int length,out int needed);
@@ -39,7 +51,7 @@ static class TunnelSetup {
    var handle=OpenService(manager,Name,4);
    if(handle==IntPtr.Zero)throw new UnauthorizedAccessException();
    try{
-    if(!Installed||!GetNamedPipeServerProcessId(pipe.SafePipeHandle,out pid)||pid<=0||
+    if(!Current||!GetNamedPipeServerProcessId(pipe.SafePipeHandle,out pid)||pid<=0||
        !QueryServiceStatusEx(handle,0,info,36,out needed)||info[1]!=4||info[7]!=pid)
      throw new UnauthorizedAccessException();
    }finally{CloseServiceHandle(handle);}
@@ -63,6 +75,60 @@ static class TunnelSetup {
   }
   Directory.Delete(Folder);
  }
+ static void Extract(string destination){
+  using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream("TunnelService.exe"))
+  using(var dst=new FileStream(destination,FileMode.CreateNew,FileAccess.Write))src.CopyTo(dst);
+ }
+ static void Start(){
+  if(!Installed)throw new IOException();
+  using(var sc=new ServiceController(Name)){
+   if(sc.Status==ServiceControllerStatus.Stopped)sc.Start();
+   sc.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(20));
+  }
+ }
+ static void Stop(){
+  if(!Installed)throw new IOException();
+  using(var sc=new ServiceController(Name)){
+   if(sc.Status==ServiceControllerStatus.StartPending)sc.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(20));
+   if(sc.Status==ServiceControllerStatus.Stopped)return;
+   if(sc.Status!=ServiceControllerStatus.StopPending)sc.Stop();
+   sc.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(20));
+  }
+ }
+ static void MarkCurrent(){
+  using(var key=Registry.LocalMachine.OpenSubKey(Key,true))key.SetValue("V2ClientProtocol",2,RegistryValueKind.DWord);
+ }
+ static void Retry(Action change){
+  for(int n=0;;n++){
+   try{change();return;}
+   catch(IOException){if(n==30)throw;}
+   catch(UnauthorizedAccessException){if(n==30)throw;}
+   System.Threading.Thread.Sleep(150);
+  }
+ }
+ // The preview and this release pin the same Mihomo build. Replace only
+ // the host and keep a rollback copy until the service is running.
+ static void Upgrade(){
+  if(!Installed||Current||(File.GetAttributes(Folder)&FileAttributes.ReparsePoint)!=0)throw new IOException();
+  Engine.Exe=Path.Combine(Folder,"mihomo.exe");Engine.Verify();
+  string next=Host+"."+Guid.NewGuid().ToString("N"),backup=next+".bak";
+  try{
+   Extract(next);
+   Stop();
+   bool replaced=false;
+   try{
+    Retry(()=>File.Replace(next,Host,backup));replaced=true;
+    Start();MarkCurrent();
+   }catch{
+    if(replaced){
+     Stop();
+     Retry(()=>File.Replace(backup,Host,null));
+    }
+    Start();throw;
+   }
+   File.Delete(backup);
+  }finally{if(File.Exists(next))File.Delete(next);}
+ }
  static void Install(){
   using(var k=Registry.LocalMachine.OpenSubKey(Key))if(k!=null)throw new IOException();
   Engine.Verify();
@@ -74,38 +140,35 @@ static class TunnelSetup {
   Directory.CreateDirectory(Folder,acl);
   bool created=false;
   try{
-   using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream("TunnelService.exe"))
-   using(var dst=new FileStream(Host,FileMode.CreateNew,FileAccess.Write))src.CopyTo(dst);
+   Extract(Host);
    var target=Path.Combine(Folder,"mihomo.exe");
    using(var src=File.OpenRead(Engine.Exe))
    using(var dst=new FileStream(target,FileMode.CreateNew,FileAccess.Write))src.CopyTo(dst);
    Engine.Exe=target;Engine.Verify();
    Sc("create "+Name+" binPath= \""+Command.Replace("\"","\\\"")+"\" start= auto DisplayName= \"v2client Tunnel\"");
    created=true;
-   if(!Installed)throw new IOException();
-   using(var sc=new ServiceController(Name)){sc.Start();sc.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(15));}
+   Start();MarkCurrent();
   }catch{
-   if(created)Sc("delete "+Name);
-   Clean();throw;
+   if(created){
+    if(Installed)Stop();
+    Sc("delete "+Name);
+   }
+   Retry(Clean);throw;
   }
  }
  static void Remove(){
-  if(!Installed)throw new IOException();
-  using(var sc=new ServiceController(Name)){
-   if(sc.Status!=ServiceControllerStatus.Stopped){
-    if(sc.Status!=ServiceControllerStatus.StopPending)sc.Stop();
-    sc.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(20));
-   }
-  }
+  Stop();
   Sc("delete "+Name);
-  for(int n=0;;n++){
-   try{Clean();return;}catch(IOException){if(n==20)throw;System.Threading.Thread.Sleep(150);}
-  }
+  Retry(Clean);
  }
- public static int Execute(bool install,string sid){
+ public static int Execute(string action,string sid){
   try{
    if(Sid!=sid||!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))return 2;
-   if(install)Install();else Remove();
+   if(action=="--install-tunnel")Install();
+   else if(action=="--remove-tunnel")Remove();
+   else if(action=="--upgrade-tunnel")Upgrade();
+   else if(action=="--start-tunnel"&&Current)Start();
+   else return 2;
    return 0;
   }catch{return 1;}
  }

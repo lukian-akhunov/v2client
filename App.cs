@@ -23,7 +23,9 @@ partial class App {
  Settings s;
  Engine engine;
  DateTime since;
- bool busy,updating,closing;
+ bool busy,updating,closing,disconnecting;
+ Task<bool> pendingStop;
+ TunnelClient startingTunnel;
  int mode,policy;
  Profile edit;
  Forms.NotifyIcon tray;
@@ -53,6 +55,7 @@ partial class App {
   Btn("Add").Visibility=n<2?Visibility.Visible:Visibility.Collapsed;
   if(n!=1)CloseEditor();
   if(n==2&&ready&&!Off)GeoSummary();if(n==4)AppRows();
+  if(n==3)ServicePanel(mode);
   if(!busy)Note((n==2||n==4)&&engine!=null?"Changes apply after reconnecting.":Current==null&&n==0?"Add a connection to get started.":engine!=null?"Switch servers here. Disconnect before changing connections or network settings.":n==0?(s.Mode==2?"Local proxy only. Choose Settings to route Windows traffic.":"Select a server or choose Fastest to test the list."):n==1?"Manage subscriptions and individual server links here.":n==2?"Valid routing changes save automatically.":"Changes save automatically.");
  }
  void Lock(bool b){
@@ -200,7 +203,7 @@ partial class App {
    if(fastest&&passed>0){Current.Selected=Array.IndexOf(times,times.Where(x=>x>0).Min());s.Save();Box("Search").Clear();}
    Rows(fastest);
    Note(passed+" of "+links.Length+" passed HTTPS checks."+(fastest&&passed>0?" Fastest server selected.":""));
-  }catch(Exception ex){Error(ex);}finally{testing=false;Lock(false);}
+  }catch(Exception ex){Error(ex);}finally{testing=false;if(!disconnecting&&!closing)Lock(false);}
  }
  static bool Admin(){return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);}
  async void SwitchServer(int index){
@@ -237,12 +240,26 @@ partial class App {
  async void Connect(){await ConnectCore();}
  async Task ConnectCore(){
   if((busy&&engine==null)||Current==null)return;
-  if(engine!=null){Stop();Note("Disconnected.");return;}
+  if(engine!=null){
+   if(engine.Session==null){Stop();Note("Disconnected.");return;}
+   var previous=engine;
+   CancelAuto();engine=null;MeterState();duration.Reset();disconnecting=true;
+   Lock(true);Working("Disconnecting…");
+   try{
+    pendingStop=Task.Run(()=>{previous.Dispose();return previous.ShutdownConfirmed;});
+    bool confirmed=await pendingStop;
+    if(!closing)Note(confirmed?"Disconnected.":"Could not confirm engine shutdown. Check Task Manager.");
+   }finally{
+    pendingStop=null;disconnecting=false;
+    if(!closing){Lock(testing);if(testing)Status();}
+   }
+   return;
+  }
   try{if(networkDirty)SaveSettings();if(routeDirty)Routing();}catch(Exception ex){Error(ex);return;}
   bool service=s.Mode==1&&TunnelSetup.Running;
-  if(s.Mode==1&&!service&&!elevated){Show();ServicePanel(1);Page(3);Get<ScrollViewer>("P3").ScrollToTop();Note("Install the TUN service or restart as administrator.");return;}
+  if(s.Mode==1&&!service&&!elevated){Show();ServicePanel(1);Page(3);Get<ScrollViewer>("P3").ScrollToTop();Note(TunnelSetup.Installed?"Check the TUN service in Settings.":"Install the TUN service or restart as administrator.");return;}
   CancelAuto();Lock(true);Working("Connecting…");Note("Loading routing data and checking the selected server…");
-  Engine next=new Engine();if(service)next.Session=new TunnelClient();string link=Link;
+  Engine next=new Engine();string link=Link;
   var config=new Settings{Port=s.Port,Mode=s.Mode,Dns=s.Dns};
   config.Profiles.Add(new Profile{Links=new List<string>(Current.Links),Selected=Current.Selected});
   config.Routes.Add(s.Routes[s.RouteIndex].Copy());config.UseRoute(0);
@@ -254,10 +271,13 @@ partial class App {
   sessionRules=Profile.Json.Serialize(config.Routes[0]);
   sessionApps=Profile.Json.Serialize(Apps);
   try{
+   if(service){startingTunnel=new TunnelClient();next.Session=startingTunnel;}
    int ms=await Task.Run(()=>{
-    if(Engine.Rules(config).Any(v=>v.StartsWith("PROCESS-NAME,")))Engine.CheckDetection();else Engine.Verify();
-    var t=new TcpListener(IPAddress.Loopback,s.Port);
-    try{t.ExclusiveAddressUse=true;t.Start();}catch(SocketException){throw new ApplicationException("Local port unavailable. Change the port in Settings.");}finally{t.Stop();}
+    if(!service){
+     if(Engine.Rules(config).Any(v=>v.StartsWith("PROCESS-NAME,")))Engine.CheckDetection();
+     else Engine.Verify();
+    }
+    Engine.WaitForPort(config.Port);
     next.Start(config,link,false,false);
     if(!service&&next.Selected()!=Engine.Node(config.Profiles[config.Active].Selected))next.Select(config.Profiles[config.Active].Selected);
     return next.Delay();
@@ -267,7 +287,16 @@ partial class App {
    if(s.Mode==0)SystemProxy.Enable(s.Port);
    s.LastServer=link;s.Save();Btn("Last").Visibility=Visibility.Visible;engine=next;since=DateTime.UtcNow;duration.Restart();Record(link,ms);Rows();
    Note(next.SkippedCount>0?next.SkippedCount+" unsupported server(s) skipped. Other servers remain available.":s.Mode==2?"HTTP / SOCKS5 listening on 127.0.0.1:"+s.Port:s.Mode==0?"Windows proxy enabled for apps that follow system proxy settings.":"TUN session started. Routing rules are active.");
-  }catch(Exception ex){engine=null;MeterState();duration.Reset();next.Dispose();SystemProxy.Restore();Error(ex);}finally{Lock(false);}
+  }catch(Exception ex){engine=null;MeterState();duration.Reset();next.Dispose();SystemProxy.Restore();if(!closing)Error(ex);}finally{startingTunnel=null;if(!closing)Lock(false);}
+ }
+ void FinishTunnel(){
+  if(startingTunnel!=null)startingTunnel.AbortStartup();
+  var pending=pendingStop;
+  if(pending!=null){
+   bool clean=false;
+   try{clean=pending.Wait(10000)&&pending.Result;}catch(AggregateException){}
+   if(!clean)MessageBox.Show(w,L("Could not confirm engine shutdown. Check Task Manager."),"v2client");
+  }
  }
  void Stop(){
   CancelAuto();navigating=false;Spinner(false);var old=engine;engine=null;MeterState();duration.Reset();
@@ -366,7 +395,7 @@ partial class App {
   return russian?translations[key]:key;
  }
  [STAThread]static void Main(string[] args){
-  if(args.Length==2&&(args[0]=="--install-tunnel"||args[0]=="--remove-tunnel")){Environment.ExitCode=TunnelSetup.Execute(args[0]=="--install-tunnel",args[1]);return;}
+  if(args.Length==2&&(args[0]=="--install-tunnel"||args[0]=="--remove-tunnel"||args[0]=="--upgrade-tunnel"||args[0]=="--start-tunnel")){Environment.ExitCode=TunnelSetup.Execute(args[0],args[1]);return;}
   int pid;
   if(args.Length>=2&&args[0]=="--updated"&&(!int.TryParse(args[1],out pid)||!WaitAfterUpdate(pid)))return;
   if(args.Length==2&&args[0]=="--watch"&&int.TryParse(args[1],out pid)){try{SystemProxy.Watch(pid);}catch{}return;}

@@ -11,8 +11,8 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-[assembly:AssemblyVersion("2.9.0.0")]
-[assembly:AssemblyFileVersion("2.9.0.0")]
+[assembly:AssemblyVersion("2.9.1.0")]
+[assembly:AssemblyFileVersion("2.9.1.0")]
 [assembly:AssemblyProduct("v2client")]
 
 partial class App {
@@ -70,7 +70,7 @@ partial class App {
  }
  void Polish(){
   List("Servers").AddHandler(Button.ClickEvent,new RoutedEventHandler(RowButton));
-  Click("CopyAddress",()=>CopyHost(Link));Click("Elevate",Elevate);Click("ServiceAction",ChangeService);
+  Click("CopyAddress",()=>CopyHost(Link));Click("Elevate",Elevate);Click("ServiceAction",()=>ChangeService(false));Click("RemoveService",()=>ChangeService(true));
   w.LocationChanged+=(o,e)=>RequestSave();
  }
  void Elevate(){

@@ -26,7 +26,7 @@ A lightweight VPN and proxy client for Windows 11 x64 built with WPF and [Mihomo
 
 Extract the ZIP to a writable folder and run `v2client.exe`. Under **Connections**, choose **Add connection** and enter your own HTTPS subscription or server links. Select a server on **Home** and click **Connect**.
 
-System proxy is the default. For apps that ignore the Windows proxy, choose TUN in **Settings**. The [optional TUN service](Guide.md#tun-service-mode-preview) requires administrator approval once at installation. Service mode is currently in preview.
+System proxy is the default. For apps that ignore the Windows proxy, choose TUN in **Settings**. The [optional TUN service](Guide.md#tun-service-mode) needs administrator approval for setup. You can then connect from a regular Windows session.
 
 [Build from source](Guide.md#source-and-build) · [Updates](Guide.md#updates)
 

@@ -15,11 +15,11 @@ partial class Engine {
  public async Task Traffic(CancellationToken token,Action<long,long> publish){
   if(Session!=null){await Session.Traffic(token,publish).ConfigureAwait(false);return;}
   while(!token.IsCancellationRequested){
-   CheckController();
+   try{
+    CheckController();
    var req=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+Control+"/traffic");
    req.Proxy=null;req.KeepAlive=false;req.AllowAutoRedirect=false;
    req.Headers["Authorization"]="Bearer "+key;req.ServicePoint.ConnectionLimit=16;
-   try{
     using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(token))
     using(timeout.Token.Register(req.Abort)){
      timeout.CancelAfter(6000);

@@ -26,6 +26,7 @@ interface TunnelSession {
 
 partial class Engine : IDisposable {
  public Process Child;
+ public CancellationToken SessionEnd {get;set;}
  public TunnelSession Session {get;set;}
  public Dictionary<string,List<string>> InlineGroups {get;set;}
  volatile bool tunFailed,listenFailed;
@@ -51,6 +52,19 @@ partial class Engine : IDisposable {
  public static void Verify(){
   using(var f=File.OpenRead(Exe))using(var h=SHA256.Create())
    if(BitConverter.ToString(h.ComputeHash(f)).Replace("-","")!="91252A65F22B21FE9185872F38B58E793C994BD2A3749DF2327612C827EEF292")throw new ApplicationException("Engine integrity check failed. Restore the original mihomo.exe.");
+ }
+ // The old engine can exit slightly before Windows releases its listener.
+ public static void WaitForPort(int port){
+  var timer=Stopwatch.StartNew();
+  for(;;){
+   var listener=new TcpListener(IPAddress.Loopback,port);
+   try{listener.ExclusiveAddressUse=true;listener.Start();return;}
+   catch(SocketException e){
+    if(e.SocketErrorCode!=SocketError.AddressAlreadyInUse||timer.ElapsedMilliseconds>=900)
+     throw new ApplicationException("Local port unavailable. Change the port in Settings.");
+   }finally{listener.Stop();}
+   Thread.Sleep(50);
+  }
  }
  static int Free(){for(int i=0;i<100;i++){int port=20000+(Guid.NewGuid().GetHashCode() & 16383);var t=new TcpListener(IPAddress.Loopback,port);try{t.Start();return port;}catch(SocketException){}finally{t.Stop();}}throw new ApplicationException("No free local port.");}
  static void Add(List<string> rules,string input,string dest){
@@ -138,6 +152,7 @@ partial class Engine : IDisposable {
   scratch=check;testingBatch=batch;
   while(true){
    rejected=-1;tunFailed=false;listenFailed=false;
+   SessionEnd.ThrowIfCancellationRequested();
    try{Launch(s,link,check,validate);return;}
    catch(ApplicationException){
     if(Child==null||!Child.HasExited)throw;
@@ -156,16 +171,19 @@ partial class Engine : IDisposable {
   var dir=Path.Combine(Settings.Root,"engine"+(check?Port.ToString():""));
   Directory.CreateDirectory(dir);
   var psi=new ProcessStartInfo(Exe,"-d \""+dir+"\" -f -"+(validate?" -t":"")){WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
+  SessionEnd.ThrowIfCancellationRequested();
   Child=Process.Start(psi);
   Job.Attach(Child);
   Child.OutputDataReceived+=Inspect;Child.ErrorDataReceived+=Inspect;Child.BeginOutputReadLine();Child.BeginErrorReadLine();
   byte[] bytes=Encoding.UTF8.GetBytes(json);Child.StandardInput.BaseStream.Write(bytes,0,bytes.Length);Child.StandardInput.Close();
   if(validate){if(!Child.WaitForExit(15000)||Child.ExitCode!=0)throw new ApplicationException("Engine rejected this configuration.");return;}
-  for(int i=0;i<150&&Alive;i++){
+  var startup=Stopwatch.StartNew();
+  while(startup.ElapsedMilliseconds<15000&&Alive){
+   SessionEnd.ThrowIfCancellationRequested();
    if(listenFailed||(!check&&s.Mode==1&&tunFailed))break;
    try{
     Api("/version",400);
-    if(!check&&s.Mode==1&&!System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Any(x=>x.Name=="v2client"&&x.OperationalStatus==System.Net.NetworkInformation.OperationalStatus.Up)){Thread.Sleep(100);continue;}
+    if(!check&&s.Mode==1&&!AdapterUp()){Thread.Sleep(100);continue;}
     using(var tcp=new TcpClient("127.0.0.1",Port))if(!listenFailed)return;
    }catch{Thread.Sleep(85);}
   }
@@ -174,33 +192,48 @@ partial class Engine : IDisposable {
  // Never send the service controller secret to another process racing the local port.
  [DllImport("iphlpapi.dll")]
  static extern uint GetExtendedTcpTable(IntPtr table,ref int length,bool sort,int family,int kind,int reserved);
+#if CHECKS
+ static int reportedRestriction;
+#endif
  void CheckController(){
+#if !SERVICE
   if(InlineGroups==null)return;
+#endif
+  var child=Child;
+  if(child==null||child.HasExited)throw new IOException();
+  for(int attempt=0;attempt<3;attempt++){
   int length=0;
   uint status=GetExtendedTcpTable(IntPtr.Zero,ref length,false,2,3,0);
 #if CHECKS
   if(status==5){
-   Console.WriteLine("SKIP TCP owner lookup: unavailable in restricted token");
+   if(Interlocked.Exchange(ref reportedRestriction,1)==0)Console.WriteLine("SKIP TCP owner lookup: unavailable in restricted token");
    return;
   }
 #endif
   if(status!=122||length<4||length>16777216)throw new IOException();
   IntPtr table=Marshal.AllocHGlobal(length);
   try{
-   if(GetExtendedTcpTable(table,ref length,false,2,3,0)!=0)throw new IOException();
+   int capacity=length;
+   uint result=GetExtendedTcpTable(table,ref length,false,2,3,0);
+   if(result==122)continue;
+   if(result!=0)throw new IOException();
    int count=Marshal.ReadInt32(table);
+   if(count<0||count>(capacity-4)/24)throw new IOException();
    for(int i=0;i<count;i++){
     int offset=4+24*i;
     if(Marshal.ReadInt32(table,offset+4)==0x0100007f&&
        Marshal.ReadByte(table,offset+8)*256+Marshal.ReadByte(table,offset+9)==Control&&
-       Marshal.ReadInt32(table,offset+20)==Child.Id&&!Child.HasExited)return;
+       Marshal.ReadInt32(table,offset+20)==child.Id&&!child.HasExited)return;
    }
    throw new IOException();
   }finally{Marshal.FreeHGlobal(table);}
+  }
+  throw new IOException();
  }
  public Map Api(string path,int timeout){
   CheckController();
   var req=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+Control+path);req.Proxy=null;req.AllowAutoRedirect=false;req.KeepAlive=false;req.Headers["Authorization"]="Bearer "+key;req.ServicePoint.ConnectionLimit=16;req.Timeout=req.ReadWriteTimeout=timeout;
+  using(SessionEnd.Register(req.Abort))
   try{using(var r=req.GetResponse())using(var rd=new StreamReader(r.GetResponseStream()))return Profile.Json.Deserialize<Map>(rd.ReadToEnd());}
   catch(WebException ex){if(ex.Response!=null)ex.Response.Dispose();throw;}
  }
@@ -211,12 +244,14 @@ partial class Engine : IDisposable {
   var req=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+Control+path);
   req.Method=method;req.AllowAutoRedirect=false;req.Proxy=null;req.KeepAlive=false;req.Timeout=req.ReadWriteTimeout=3000;
   req.Headers["Authorization"]="Bearer "+key;
+  using(SessionEnd.Register(req.Abort)){
   if(json!=null){
    req.ContentType="application/json";var body=Encoding.UTF8.GetBytes(json);
    req.ContentLength=body.Length;
    using(var stream=req.GetRequestStream())stream.Write(body,0,body.Length);
   }
   using(var response=req.GetResponse()){}
+  }
  }
  public void Select(int index){
   if(Session!=null){if(Session.Call("select "+index)!="ok")throw new IOException();return;}
@@ -235,7 +270,9 @@ partial class Engine : IDisposable {
     if(chain!=null&&chain.Cast<object>().Any(h=>Convert.ToString(h)==Node(index)))
      ids.Add(Uri.EscapeDataString((string)row["id"]));
    }
-   Parallel.ForEach(ids,new ParallelOptions{MaxDegreeOfParallelism=6},id=>{
+   var cleanup=Stopwatch.StartNew();
+   Parallel.ForEach(ids,new ParallelOptions{MaxDegreeOfParallelism=6,CancellationToken=SessionEnd},id=>{
+    if(cleanup.ElapsedMilliseconds>4500)throw new TimeoutException();
     try{Command("/connections/"+id,"DELETE",null);}catch(WebException ex){
      var response=ex.Response as HttpWebResponse;
      if(response==null||response.StatusCode!=HttpStatusCode.NotFound)throw;
@@ -253,6 +290,7 @@ partial class Engine : IDisposable {
   }
   if(node.StartsWith("Server")&&invalid.Contains(int.Parse(node.Substring(6))))throw new ApplicationException("Unsupported server configuration.");
   foreach(string url in new[]{"https://www.gstatic.com/generate_204","https://www.cloudflare.com/cdn-cgi/trace"}){
+   SessionEnd.ThrowIfCancellationRequested();
    try{int n=Convert.ToInt32(Api("/proxies/"+node+"/delay?timeout=5000&url="+Uri.EscapeDataString(url),6500)["delay"]);if(n>0)return n;}catch{}
   }
   throw new ApplicationException("The selected server failed both HTTPS checks. Try another server.");
@@ -267,9 +305,12 @@ partial class Engine : IDisposable {
   using(var stream=req.GetRequestStream())stream.Write(body,0,body.Length);
   using(var response=req.GetResponse()){}
  }
+ static bool AdapterUp(){
+  return System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Any(x=>x.Name=="v2client"&&x.OperationalStatus==System.Net.NetworkInformation.OperationalStatus.Up);
+ }
  public bool ShutdownConfirmed=true;
  public void Dispose(){
-  if(Session!=null){ShutdownConfirmed=Session.Stop();Session=null;return;}
+  if(Session!=null){ShutdownConfirmed=Session.Stop();return;}
   if(Child==null)return;
   try{if(tunActive&&Alive)DisableTun();}catch{}
   ShutdownConfirmed=false;
@@ -278,6 +319,13 @@ partial class Engine : IDisposable {
    try{ShutdownConfirmed=Child.HasExited||Child.WaitForExit(1250);}catch{}
   }
   Child.Dispose();Child=null;
+  if(tunActive&&ShutdownConfirmed){
+   try{
+    var timer=Stopwatch.StartNew();
+    while(AdapterUp()&&timer.ElapsedMilliseconds<1500)Thread.Sleep(75);
+    if(AdapterUp())ShutdownConfirmed=false;
+   }catch{ShutdownConfirmed=false;}
+  }
   if(!ShutdownConfirmed||!scratch)return;
   try{var d=Path.Combine(Settings.Root,"engine"+Port);if(Directory.Exists(d)){foreach(var f in new[]{"cache.db","config.yaml"})File.Delete(Path.Combine(d,f));Directory.Delete(d);}}catch{}
  }

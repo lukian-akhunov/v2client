@@ -3,6 +3,9 @@ using System.IO;
 using System.Net;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
+using System.IO.Pipes;
+using System.Diagnostics;
 class Checks{
  static void ProfilesTest(){
   var s=new Settings();s.Init();
@@ -29,6 +32,7 @@ class Checks{
   listener.Start();s.Port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
   s.Profiles.Add(new Profile{Links=links.ToList(),Url="https://example.org/not-for-service"});
   var request=TunnelRequest.Create(s);
+  request.Version=1;
   string json=Profile.Json.Serialize(request);
   if(json.Contains("not-for-service"))throw new Exception("Subscription URL in request");
   request.Port=80;
@@ -43,7 +47,7 @@ class Checks{
   if(!TunnelService.Access(sid).AreAccessRulesProtected)throw new Exception("Service ACL");
   using(var server=new System.IO.Pipes.NamedPipeServerStream(name,System.IO.Pipes.PipeDirection.InOut,1,System.IO.Pipes.PipeTransmissionMode.Byte,System.IO.Pipes.PipeOptions.Asynchronous,8192,8192))
   using(var client=Frames.Connect(name)){
-   var job=Task.Run(()=>{server.WaitForConnection();try{TunnelService.Session(server);}catch{server.Dispose();throw;}});
+   var job=Task.Run(()=>{server.WaitForConnection();try{TunnelService.Session(server,System.Threading.CancellationToken.None);}catch{server.Dispose();throw;}});
    Frames.Write(client,json);
    try{
     foreach(string pair in new[]{"|ready 0","select 1|ok","select 0|ok","stop|stopped"}){
@@ -54,6 +58,129 @@ class Checks{
    }finally{client.Dispose();if(!job.Wait(15000))throw new TimeoutException();}
   }
   Console.WriteLine("PASS local service IPC, engine startup, server selection and shutdown without TUN");
+ }
+ static void Require(bool ok,string name){
+  if(!ok)throw new Exception(name);
+ }
+ static void Reject(Action action){
+  try{action();}catch(InvalidDataException){return;}
+  throw new Exception("Invalid request accepted");
+ }
+ static void ServiceRegression(){
+  var settings=new Settings{Mode=1};settings.Init();settings.UseRoute(0);
+  settings.Profiles.Add(new Profile{Links=new System.Collections.Generic.List<string>{"https://example.org:443","https://example.net:443"}});
+  var request=TunnelRequest.Create(settings);
+  request.Version=3;Reject(()=>request.Build());request.Version=2;
+  request.Groups.Add("geoip:unrequested",new System.Collections.Generic.List<string>());
+  Reject(()=>request.Build());request.Groups.Clear();
+  request.Selected=2;Reject(()=>request.Build());request.Selected=0;
+  request.Dns="file:///not-dns";Reject(()=>request.Build());request.Dns=settings.Dns;
+  var sid=System.Security.Principal.WindowsIdentity.GetCurrent().User;
+  var acl=TunnelService.Access(sid);
+  var entries=acl.GetAccessRules(true,true,typeof(System.Security.Principal.SecurityIdentifier)).Cast<PipeAccessRule>().ToArray();
+  Require(entries.Length==3&&entries.Any(x=>x.IdentityReference.Equals(sid)&&(x.PipeAccessRights&PipeAccessRights.CreateNewInstance)==0)
+    &&entries.Any(x=>x.AccessControlType==System.Security.AccessControl.AccessControlType.Deny&&
+      ((System.Security.Principal.SecurityIdentifier)x.IdentityReference).IsWellKnown(System.Security.Principal.WellKnownSidType.NetworkSid)),"Pipe permissions");
+  Console.WriteLine("PASS protocol version, group, index, DNS and access policy");
+  string name="v2client-test-"+Guid.NewGuid();
+  using(var server=new NamedPipeServerStream(name,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,8192,8192))
+  using(var client=Frames.Connect(name)){
+   server.WaitForConnection();
+   foreach(int length in new[]{-1,0,65,int.MaxValue}){
+    client.Write(BitConverter.GetBytes(length),0,4);Reject(()=>Frames.Read(server,64,1000));
+   }
+   client.Write(BitConverter.GetBytes(2),0,4);client.WriteByte(65);
+   try{Frames.Read(server,64,150);throw new Exception("Truncated frame");}catch(TimeoutException){}
+  }
+  Console.WriteLine("PASS malformed frames and bounded reads");
+  using(var server=new NamedPipeServerStream(name,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,8192,8192))
+  using(var client=Frames.Connect(name)){
+   server.WaitForConnection();
+   var startup=new TunnelClient();
+   var open=Task.Run(()=>{try{startup.Handshake(client,"request");return false;}catch{return true;}});
+   Require(Frames.Read(server,32,2000)=="request","missing handshake");
+   startup.AbortStartup();
+   Require(open.Wait(3000)&&open.Result&&!startup.Alive,"quit during handshake");
+  }
+  Console.WriteLine("PASS quit during startup");
+  var listener=new System.Net.Sockets.TcpListener(IPAddress.Loopback,0);
+  listener.Start();request.Port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
+  string json=Profile.Json.Serialize(request);
+  var occupied=new System.Net.Sockets.TcpListener(IPAddress.Loopback,request.Port);
+  occupied.Start();
+  try{
+   try{Engine.WaitForPort(request.Port);throw new Exception("Occupied port accepted");}catch(ApplicationException){}
+   var releaseTask=Task.Run(()=>{Thread.Sleep(120);occupied.Stop();});
+   Engine.WaitForPort(request.Port);releaseTask.Wait();
+  }finally{occupied.Stop();}
+  Console.WriteLine("PASS occupied port and delayed listener release");
+  for(int round=0;round<4;round++){
+   using(var server=new NamedPipeServerStream(name,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,8192,8192))
+   using(var client=Frames.Connect(name))
+   using(var hold=new ManualResetEventSlim())
+   using(var started=new CountdownEvent(4))
+   using(var lost=new ManualResetEventSlim()){
+    var session=new TunnelClient();session.Lost+=()=>lost.Set();
+    var worker=Task.Factory.StartNew(()=>{
+     try{
+      server.WaitForConnection();
+      TunnelService.Session(server,CancellationToken.None,i=>{
+       if(!started.IsSet)started.Signal();
+       if(!hold.Wait(9000))throw new TimeoutException();
+       if(i==-1)throw new IOException();
+       return 37+i;
+      });
+     }catch(Exception){if(round!=1&&round!=2)throw;}
+     finally{server.Dispose();}
+    },TaskCreationOptions.LongRunning);
+    try{
+     session.Handshake(client,json);
+     if(round==0||round==3){
+      var probes=Enumerable.Range(0,4).Select(n=>Task.Factory.StartNew(()=>{
+       try{return session.Call("delay "+(n%2));}catch(IOException){return "closed";}
+      },TaskCreationOptions.LongRunning)).ToArray();
+      Require(started.Wait(6000),"four concurrent probes");
+      var timer=Stopwatch.StartNew();
+      using(var sample=new ManualResetEventSlim())
+      using(var stopMeter=new CancellationTokenSource()){
+       var meter=session.Traffic(stopMeter.Token,(d,u)=>{if(d>=0&&u>=0)sample.Set();});
+       Require(sample.Wait(4000),"meter starvation");
+       stopMeter.Cancel();
+       try{meter.Wait(1500);}catch(AggregateException){if(!meter.IsCanceled)throw;}
+      }
+      Require(session.Call("select 1")=="ok","switch during probes");
+      Require(session.Call("close 0")=="ok","close streams during probes");
+      if(round==0){
+       hold.Set();
+       Require(Task.WaitAll(probes,4000),"probe completion");
+       for(int n=0;n<4;n++)Require(probes[n].Result==(37+n%2).ToString(),"probe result mismatch");
+       Require(session.Call("delay -1")=="error"&&session.Alive,"isolated probe failure");
+       Console.WriteLine("PASS four slow probes, live meter, switch, close and failure isolation");
+      }
+      timer.Restart();
+      Require(session.Stop()&&session.Stop()&&!lost.IsSet,"clean stop");
+      Require(timer.ElapsedMilliseconds<5000,"slow stop");
+      hold.Set();
+      Require(Task.WaitAll(probes,4000),"probe shutdown");
+      Console.WriteLine("PASS disconnect and repeat stop in "+timer.ElapsedMilliseconds+" ms");
+     }else if(round==1){
+      client.Dispose();
+      Require(worker.Wait(6000),"service did not release engine on client exit");
+      Console.WriteLine("PASS dropped client and immediate port reuse");
+     }else{
+      server.Dispose();
+      Require(lost.Wait(6000)&&!session.Alive,"missing service loss event");
+      Console.WriteLine("PASS service interruption and client notification");
+     }
+    }finally{
+     hold.Set();client.Dispose();
+     Require(worker.Wait(9000),"session teardown");
+    }
+   }
+   var release=Stopwatch.StartNew();
+   Engine.WaitForPort(request.Port);
+   Console.WriteLine("PASS port released after "+release.ElapsedMilliseconds+" ms");
+  }
  }
  static void Formats(){
   Settings.Root=Path.Combine(Path.GetTempPath(),"v2client-"+Guid.NewGuid().ToString("N"));
@@ -86,7 +213,12 @@ class Checks{
  static void Main(string[] args){
   Job.Init();Engine.Verify();
   ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
-  if(args.Length!=1){Console.WriteLine("Specify an empty test directory, --formats or --service-geo");return;}
+  if(args.Length!=1){Console.WriteLine("Specify an empty test directory, --formats, --service or --service-geo");return;}
+  if(args[0]=="--service"){
+   Settings.Root=Path.Combine(Path.GetTempPath(),"v2client-"+Guid.NewGuid().ToString("N"));
+   try{ServiceRegression();}finally{if(Directory.Exists(Settings.Root))Directory.Delete(Settings.Root,true);}
+   return;
+  }
   if(args[0]=="--service-geo"){
    var demo=new Settings{Mode=1};demo.Init();demo.UseRoute(1);demo.Routes[1].Daily=false;
    var sample=new Profile{Links=new System.Collections.Generic.List<string>{"https://example.org:443"}};
