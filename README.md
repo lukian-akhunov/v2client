@@ -28,6 +28,6 @@ Extract the ZIP to a writable folder and run `v2client.exe`. Under **Connections
 
 System proxy is the default. For apps that ignore the Windows proxy, choose TUN in **Settings**. TUN requires administrator rights.
 
-Developed with OpenAI Codex.
-
 [Build from source](Guide.md#source-and-build) · [Updates](Guide.md#updates)
+
+<sub>Developed with OpenAI Codex.</sub>
