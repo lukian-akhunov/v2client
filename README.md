@@ -1,31 +1,20 @@
 # v2client
 
-A portable VPN client for Windows 11 x64 built with WPF and Mihomo. The interface supports English and Russian. Import a subscription or individual server links, choose a local proxy, system proxy or TUN, and route traffic by application, domain or IP address.
+A VPN client that feels at home on Windows 11. It follows your light or dark theme, picks up the tint of your wallpaper with Mica, and stays in the system tray when you close the window.
 
-**[Download for Windows x64](https://github.com/lukian-akhunov/v2client/releases/latest/download/v2client-Windows-x64.zip)** · [Releases](https://github.com/lukian-akhunov/v2client/releases) · [User guide](Guide.md)
+**[Download for Windows 11 x64](https://github.com/lukian-akhunov/v2client/releases/latest/download/v2client-Windows-x64.zip)** · [User guide](Guide.md) · [Release notes](https://github.com/lukian-akhunov/v2client/releases)
 
-## Get started
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/home-dark.png">
+  <img alt="v2client on Windows 11 with a sample server list and the Connect button" src="screenshots/home-light.png" width="960">
+</picture>
 
-1. Extract the ZIP to a writable folder and run `v2client.exe`.
-2. Select **Add profile** and enter your own subscription or server links. The package includes the **Default Russia** routing preset and geo databases. It contains no subscriptions.
-3. Choose a server and click **Connect**. System proxy is the default. TUN requires administrator privileges.
+[Light theme](screenshots/home-light.png) · [Dark theme](screenshots/home-dark.png)
 
-Keep your `Data` folder private. It contains your settings and encrypted profiles.
+## First connection
 
-## Updates
+Extract the ZIP and open `v2client.exe`. Choose **Add profile**, paste your own subscription or server links, then pick a server and click **Connect**. You can also choose **Fastest** to let v2client pick one.
 
-Starting with 2.7, open **Settings → Updates** to check manually or enable automatic installation. The client verifies the RSA signature on the update manifest and the SHA-256 digest of the ZIP. Disconnect to install. The app preserves `Data` and restarts disconnected.
+Use **Applications** and **Routing** to choose which apps and sites go through the VPN. The interface is available in English and Russian.
 
-If you use 2.6 or earlier, follow the [manual upgrade instructions](Guide.md#updates).
-
-## Build
-
-Windows 11 x64, .NET Framework 4.8 and PowerShell. From the repository directory run `./Build.ps1`. The output is `../v2client.exe`. Place the unmodified [Mihomo v1.19.35 windows-amd64-v1](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35) next to it as `mihomo.exe`. The expected SHA-256 is pinned in Engine.cs. Use `./Build.ps1 -Test` and `../Checks.exe --formats` for configuration tests.
-
-## Publishing
-
-Bump the assembly version, build and package a clean v2client directory. Sign the final ZIP using Sign-Release.ps1 in PowerShell 7 with the matching private signing key stored outside the repository. Publish the stable tag vX.Y.Z with assets v2client-Windows-x64.zip and update.txt. The updater accepts this repository's signed releases only. Forks must replace the repository URL and public verification key.
-
-See [Guide.md](Guide.md) for dependencies and attribution. Mihomo and Twemoji have their own licenses in this repository.
-
-
+[Upgrading from 2.6?](Guide.md#updates) · [Build from source](Guide.md#source-and-build)
