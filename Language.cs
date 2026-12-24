@@ -44,7 +44,8 @@ partial class App {
   s.Language=i;Resources();rowCache=null;UpdateLabels();
   Text("DetectionStatus","Local EXE detection test");int index=List("Profiles").SelectedIndex;
   ProfileRows();List("Profiles").SelectedIndex=index;
-  if(Current==null)Get<TextBlock>("Active").Text=L("Add a connection");
+  if(detached!=null)detached.Name=L("Removed connection");
+  Get<TextBlock>("Active").Text=Current==null?L("Add a connection"):Current.Name;
   Mode(mode);SetPriority(order,strategy);Labels();Rows();
   if(!busy)Status();else{UpdateEndpoint();CardDelay();Text("State",navigating?(engine==null?"Connecting…":"Switching…"):engine==null?"Disconnected":"Connected");}
   if(tray!=null){
@@ -351,5 +352,8 @@ Could not start TUN service mode. Check the service, server and routing settings
 Current server changed or disappeared. This session stays connected until you switch or disconnect.|Текущий сервер изменён или удалён. Соединение сохранится до смены сервера или отключения.
 Connection saved. Your current session is unchanged.|Подключение сохранено. Текущий сеанс продолжается.
 Disconnect first to use a new or changed server.|Чтобы выбрать новый или изменённый сервер, сначала отключитесь от VPN.
+Remove this connection? The current session will continue until you disconnect.|Удалить подключение? Текущий сеанс продолжится до отключения VPN.
+Removed connection|Удалённое подключение
+Connection removed. The session will continue until you disconnect.|Подключение удалено. Сеанс продолжится до отключения VPN.
 ";
 }

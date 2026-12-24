@@ -30,7 +30,17 @@ partial class App {
  Profile edit;
  Forms.NotifyIcon tray;
  Dictionary<string,int> delays=new Dictionary<string,int>();
- Profile Current{get{return s.Profiles.Count>0?s.Profiles[s.Active]:null;}}
+ // Keep only the live node in memory when the saved connection is removed.
+ Profile detached;
+ Profile Current{get{return detached??(s.Active>=0&&s.Active<s.Profiles.Count?s.Profiles[s.Active]:null);}}
+ void EndSession(){
+  engine=null;sessionLinks=null;MeterState();duration.Reset();
+  if(detached==null){Rows();return;}
+  Forget(detached.Links[0]);detached=null;
+  updating=true;ProfileRows();List("Profiles").SelectedIndex=Current==null||detached!=null?-1:s.Active;
+  Get<TextBlock>("Active").Text=Current==null?L("Add a connection"):Current.Name;
+  updating=false;Rows(true);
+ }
  // The running engine keeps its original node IDs across subscription refreshes.
  List<string> sessionLinks;
  int liveIndex;
@@ -77,8 +87,8 @@ partial class App {
   Btn("Import").IsEnabled=!b;
   ProfileActions();
   List("Servers").Focusable=!b;
-  Btn("Last").IsEnabled=unlocked;Btn("Fast").IsEnabled=unlocked&&Current!=null;
-  Btn("Test").IsEnabled=!b&&Current!=null;
+  Btn("Last").IsEnabled=unlocked;Btn("Fast").IsEnabled=unlocked&&!testing&&Current!=null;
+  Btn("Test").IsEnabled=!b&&!testing&&Current!=null;
   Btn("Connect").IsEnabled=(!b||engine!=null)&&Current!=null;
   if(!b){navigating=false;Spinner(false);Status();ScheduleInstall();}
  }
@@ -96,7 +106,7 @@ partial class App {
  void Reload(){
   updating=true;Btn("Last").Visibility=s.LastServer==""?Visibility.Collapsed:Visibility.Visible;Box("Search").Clear();
   ProfileRows();
-  List("Profiles").SelectedIndex=Current==null?-1:s.Active;
+  List("Profiles").SelectedIndex=Current==null||detached!=null?-1:s.Active;
   Get<TextBlock>("Active").Text=Current==null?L("Add a connection"):Current.Name;
   updating=false;Rows(true);Lock(false);
  }
@@ -120,7 +130,7 @@ partial class App {
   return string.Join("   ·   ",parts);
  }
  void ProfileRows(){
-  List("Profiles").ItemsSource=s.Profiles.Select((p,i)=>new{Title=(i==s.Active?"✓   ":"")+p.Name,Details=ProfileDetails(p)}).ToArray();
+  List("Profiles").ItemsSource=s.Profiles.Select((p,i)=>new{Title=(detached==null&&i==s.Active?"✓   ":"")+p.Name,Details=ProfileDetails(p)}).ToArray();
  }
  void Rows(bool reveal=false){
   updating=true;
@@ -140,15 +150,16 @@ partial class App {
   bool available=!busy&&Get<Border>("Editor").Visibility!=Visibility.Visible;
   Btn("Add").IsEnabled=available;
   var p=Pick();bool can=p!=null&&available;
-  Btn("Use").IsEnabled=Btn("Edit").IsEnabled=Btn("Remove").IsEnabled=can&&engine==null;
+  Btn("Use").IsEnabled=can&&engine==null;
+  Btn("Edit").IsEnabled=Btn("Remove").IsEnabled=can;
   Btn("Refresh").IsEnabled=can&&p.Url!="";
  }
  void SelectProfile(int i){
-  if(i<0||busy||engine!=null)return;
-  s.Active=i;s.Save();Reload();Page(0);Note("Connection selected.");
+  if(i<0||i>=s.Profiles.Count||busy||engine!=null)return;
+  s.Active=i;s.Save();CancelProbes();Reload();Page(0);Note("Connection selected.");
  }
  void Editor(Profile p){
-  if(busy||(p!=null&&engine!=null))return;Page(1);edit=p;
+  if(busy)return;Page(1);edit=p;
   Box("Label").Text=p==null?L("Connection")+" "+(s.Profiles.Count+1):p.Name;
   Box("Input").Text=p==null?"":p.Url==""?string.Join(Environment.NewLine,p.Links):p.Url;
   Check("Manual").IsChecked=p!=null&&p.Url=="";
@@ -159,7 +170,7 @@ partial class App {
  async Task<bool> Import(Profile old,string label,string input,bool subscription,bool defer=false){
   if(busy||closing)return false;
   bool keepActive=engine!=null;
-  importing=true;CancelAuto();Lock(true);Note("Loading servers…");
+  importing=true;CancelProbes();Lock(true);Note("Loading servers…");
   try{
    var p=await Task.Run(()=>Profile.Import(label,input,subscription));
    if(closing)return false;
@@ -196,7 +207,27 @@ partial class App {
    return true;
   }catch(Exception ex){Error(ex);return false;}finally{importing=false;if(!closing)Lock(false);}
  }
- Profile Pick(){int i=List("Profiles").SelectedIndex;return i<0?null:s.Profiles[i];}
+ void RemoveProfile(Profile p){
+  int slot=s.Profiles.IndexOf(p);
+  if(slot<0||busy||closing)return;
+  int active=s.Active;
+  string last=s.LastServer;
+  bool live=engine!=null&&p==Current;
+  s.Profiles.RemoveAt(slot);
+  if(slot<active)s.Active--;
+  else if(slot==active)s.Active=Math.Max(0,Math.Min(slot,s.Profiles.Count-1));
+  if(!s.Profiles.Any(profile=>profile.Links.Contains(last)))s.LastServer="";
+  try{s.Save();}catch{
+   s.Profiles.Insert(slot,p);s.Active=active;s.LastServer=last;throw;
+  }
+  CancelProbes();
+  if(live)detached=new Profile{Name=L("Removed connection"),Links=new List<string>{Link}};
+  foreach(var item in p.Links)Forget(item);
+  Reload();
+  if(s.Profiles.Count>0)List("Profiles").SelectedIndex=Math.Min(slot,s.Profiles.Count-1);
+  Note(live?"Connection removed. The session will continue until you disconnect.":"Connection removed.");
+ }
+ Profile Pick(){int i=List("Profiles").SelectedIndex;return i<0||i>=s.Profiles.Count?null:s.Profiles[i];}
  void Choose(){
   if(Current==null){Editor(null);return;}
   Menu(Btn("Choose"),s.Profiles.Select(p=>p.Name).ToArray(),s.Active,SelectProfile);
@@ -215,31 +246,39 @@ partial class App {
  async void Test(bool fastest){
   if(Current==null||busy||testing||fastest&&engine!=null)return;
   if(autoRunning&&!fastest){Note("Automatic latency check in progress…");return;}
-  CancelAuto();testing=true;Lock(true);Note("Testing HTTPS through each server…");
+  CancelProbes();int generation=probeGeneration;testing=true;
+  Btn("Fast").IsEnabled=Btn("Test").IsEnabled=false;Note("Testing HTTPS through each server…");
   try{
    var links=Current.Links.ToArray();var times=new int[links.Length];var timestamps=new DateTime[links.Length];int count=0;
    var session=engine;bool reuse=session!=null&&sessionLinks.SequenceEqual(links);
    var config=new Settings();config.Profiles.Add(new Profile{Links=links.ToList()});
    await Task.Run(()=>{
     using(var batch=!reuse?new Engine():null){
+     if(generation!=Volatile.Read(ref probeGeneration))return;
      if(batch!=null){Engine.Verify();batch.Start(config,links[0],true,false,true);}
      var shared=batch??session;
      Parallel.For(0,links.Length,new ParallelOptions{MaxDegreeOfParallelism=4},(i,loop)=>{
-      if(closing||session!=null&&engine!=session){loop.Stop();return;}
+      if(closing||generation!=Volatile.Read(ref probeGeneration)||session!=null&&engine!=session){loop.Stop();return;}
       try{times[i]=shared.Delay(Engine.Node(i));}catch{}
       timestamps[i]=DateTime.Now;
       int n=Interlocked.Increment(ref count);
-      if(n%Math.Max(1,links.Length/50)==0)w.Dispatcher.BeginInvoke(new Action(()=>{if(testing)Note("Tested "+n+" of "+links.Length+" servers…");}));
+      if(n%Math.Max(1,links.Length/50)==0)w.Dispatcher.BeginInvoke(new Action(()=>{if(testing&&generation==probeGeneration)Note("Tested "+n+" of "+links.Length+" servers…");}));
      });
     }
    });
-   if(closing||session!=null&&session!=engine)return;
+   if(closing||generation!=probeGeneration||session!=engine)return;
    for(int i=0;i<links.Length;i++){delays[links[i]]=times[i];samples[links[i]]=timestamps[i];}
    int passed=times.Count(x=>x>0);
    if(fastest&&passed>0){Current.Selected=Array.IndexOf(times,times.Where(x=>x>0).Min());s.Save();Box("Search").Clear();}
    Rows(fastest);
    Note(passed+" of "+links.Length+" passed HTTPS checks."+(fastest&&passed>0?" Fastest server selected.":""));
-  }catch(Exception ex){Error(ex);}finally{testing=false;if(!disconnecting&&!closing)Lock(false);}
+  }catch(Exception ex){if(!closing&&generation==probeGeneration)Error(ex);}
+  finally{
+   if(!closing&&generation==probeGeneration){
+    testing=false;
+    if(!busy)Lock(false);
+   }
+  }
  }
  static bool Admin(){return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);}
  async void SwitchServer(int index){
@@ -248,7 +287,7 @@ partial class App {
   int old=liveIndex;var link=profile.Links[index];
   int node=LiveMatch(sessionLinks,link);
   if(node<0){Note("Disconnect first to use a new or changed server.");return;}
-  Lock(true);Working("Switching…");Note("Checking the new server. Your current server is still active.");
+  CancelProbes();Lock(true);Working("Switching…");Note("Checking the new server. Your current server is still active.");
   try{
    int ms;
    try{ms=await Task.Run(()=>live.Delay(Engine.Node(node)));}
@@ -281,7 +320,7 @@ partial class App {
   if(engine!=null){
    if(engine.Session==null){Stop();Note("Disconnected.");return;}
    var previous=engine;
-   CancelAuto();engine=null;sessionLinks=null;MeterState();duration.Reset();Rows();disconnecting=true;
+   CancelProbes();EndSession();disconnecting=true;
    Lock(true);Working("Disconnecting…");
    try{
     pendingStop=Task.Run(()=>{previous.Dispose();return previous.ShutdownConfirmed;});
@@ -289,14 +328,14 @@ partial class App {
     if(!closing)Note(confirmed?"Disconnected.":"Could not confirm engine shutdown. Check Task Manager.");
    }finally{
     pendingStop=null;disconnecting=false;
-    if(!closing){Lock(testing);if(testing)Status();}
+    if(!closing){Lock(false);if(busy)Status();}
    }
    return;
   }
   try{if(networkDirty)SaveSettings();if(routeDirty)Routing();}catch(Exception ex){Error(ex);return;}
   bool service=s.Mode==1&&TunnelSetup.Running;
   if(s.Mode==1&&!service&&!elevated){Show();ServicePanel(1);Page(3);Get<ScrollViewer>("P3").ScrollToTop();Note(TunnelSetup.Installed?"Check the TUN service in Settings.":"Install the TUN service or restart as administrator.");return;}
-  CancelAuto();Lock(true);Working("Connecting…");Note("Loading routing data and checking the selected server…");
+  CancelProbes();Lock(true);Working("Connecting…");Note("Loading routing data and checking the selected server…");
   Engine next=new Engine();string link=Link;
   var config=new Settings{Port=s.Port,Mode=s.Mode,Dns=s.Dns};
   config.Profiles.Add(new Profile{Links=new List<string>(Current.Links),Selected=Current.Selected});
@@ -325,7 +364,7 @@ partial class App {
    if(s.Mode==0)SystemProxy.Enable(s.Port);
    s.LastServer=link;s.Save();Btn("Last").Visibility=Visibility.Visible;sessionLinks=config.Profiles[0].Links;liveIndex=config.Profiles[0].Selected;engine=next;since=DateTime.UtcNow;duration.Restart();Record(link,ms);Rows();
    Note(next.SkippedCount>0?next.SkippedCount+" unsupported server(s) skipped. Other servers remain available.":s.Mode==2?"HTTP / SOCKS5 listening on 127.0.0.1:"+s.Port:s.Mode==0?"Windows proxy enabled for apps that follow system proxy settings.":"TUN session started. Routing rules are active.");
-  }catch(Exception ex){engine=null;sessionLinks=null;MeterState();duration.Reset();Rows();next.Dispose();SystemProxy.Restore();if(!closing)Error(ex);}finally{startingTunnel=null;if(!closing)Lock(false);}
+  }catch(Exception ex){EndSession();next.Dispose();SystemProxy.Restore();if(!closing)Error(ex);}finally{startingTunnel=null;if(!closing)Lock(false);}
  }
  void FinishTunnel(){
   if(startingTunnel!=null)startingTunnel.AbortStartup();
@@ -337,8 +376,8 @@ partial class App {
   }
  }
  void Stop(){
-  CancelAuto();navigating=false;Spinner(false);var old=engine;engine=null;sessionLinks=null;MeterState();duration.Reset();Rows();
-  try{SystemProxy.Restore();}finally{if(old!=null){old.Dispose();if(!old.ShutdownConfirmed)MessageBox.Show(w,L("Could not confirm engine shutdown. Check Task Manager."),"v2client");}Lock(testing);if(testing)Status();}
+  CancelProbes();navigating=false;Spinner(false);var old=engine;EndSession();
+  try{SystemProxy.Restore();}finally{if(old!=null){old.Dispose();if(!old.ShutdownConfirmed)MessageBox.Show(w,L("Could not confirm engine shutdown. Check Task Manager."),"v2client");}Lock(false);if(busy)Status();}
  }
  void Mode(int i){
   ServicePanel(i);
@@ -371,8 +410,9 @@ partial class App {
   Click("Edit",()=>{if(Pick()!=null)Editor(Pick());});
   Click("Refresh",async()=>{var p=Pick();if(p==null||p.Url==""){Note("Select a subscription to refresh.");return;}await Import(p,p.Name,p.Url,true);});
   Click("Remove",()=>{
-   var p=Pick();if(p==null||MessageBox.Show(w,L("Remove this connection and its servers?"),L("Remove connection"),MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-   var old=Current;foreach(var item in p.Links)Forget(item);s.Profiles.Remove(p);if(!s.Profiles.Any(profile=>profile.Links.Contains(s.LastServer)))s.LastServer="";s.Active=Math.Max(0,s.Profiles.IndexOf(old));s.Save();CloseEditor();Reload();Note("Connection removed.");
+   var p=Pick();if(p==null||busy)return;
+   string prompt=engine!=null&&p==Current?"Remove this connection? The current session will continue until you disconnect.":"Remove this connection and its servers?";
+   if(MessageBox.Show(w,L(prompt),L("Remove connection"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)RemoveProfile(p);
   });
   Box("Search").TextChanged+=(o,e)=>{if(!updating)Rows(true);};
   List("Servers").SelectionChanged+=(o,e)=>{
@@ -385,7 +425,7 @@ partial class App {
     if(!busy&&engine!=null&&row!=null&&row.Index!=highlight)SwitchServer(row.Index);
     return;
    }
-   if(row==null)return;Current.Selected=row.Index;Status();try{s.Save();}catch(Exception ex){Error(ex);}
+   if(row==null)return;if(testing){CancelProbes();Lock(false);}Current.Selected=row.Index;Status();try{s.Save();}catch(Exception ex){Error(ex);}
   };
   Click("All",()=>{Policy(0);DirtyRoute();});Click("Split",()=>{Policy(1);DirtyRoute();});Click("Save",SaveSettings);
   Box("Block").Text=s.Block;Box("Tunnel").Text=s.Tunnel;Box("Direct").Text=s.Direct;Check("Lan").IsChecked=s.Lan;

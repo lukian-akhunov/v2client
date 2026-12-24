@@ -11,8 +11,8 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-[assembly:AssemblyVersion("2.9.3.0")]
-[assembly:AssemblyFileVersion("2.9.3.0")]
+[assembly:AssemblyVersion("2.9.4.0")]
+[assembly:AssemblyFileVersion("2.9.4.0")]
 [assembly:AssemblyProduct("v2client")]
 
 partial class App {
@@ -115,8 +115,8 @@ partial class App {
  // Background checks never select a server or hold the connection controls.
  bool autoRunning;
  int probeGeneration;
- void CancelAuto(){
-  Interlocked.Increment(ref probeGeneration);autoRunning=false;
+ void CancelProbes(){
+  Interlocked.Increment(ref probeGeneration);autoRunning=false;testing=false;
  }
  async void StartAuto(Profile p){await AfterRefresh(p);}
  async Task AfterRefresh(Profile p){
