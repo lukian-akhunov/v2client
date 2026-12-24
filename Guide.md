@@ -1,4 +1,4 @@
-# v2client 2.9.2 for Windows 11
+# v2client 2.9.3 for Windows 11
 
 Extract the ZIP to a writable folder and keep `v2client.exe` next to `mihomo.exe`. You need Windows 11 x64, .NET Framework 4.8 and your own subscription or server links.
 
@@ -66,6 +66,8 @@ Windows starts **v2client Tunnel** (V2ClientTunnel) as LocalSystem. It runs its 
 **Disconnecting** — Disconnect or choose **Quit** from the tray to end the session. Closing the window can leave the connection active if Close to tray is enabled. The service stays idle for the next session. To uninstall, disconnect and choose **Settings → TUN → Remove service** before deleting the portable folder. If shutdown cannot be confirmed, check the network adapter, DNS and routes before reconnecting.
 
 ## Connections
+
+While connected, you can add subscriptions or individual links and refresh any saved subscription. The running session keeps its original server, even if a refresh changes its credentials or removes it. You can still switch between unchanged servers from the original list. Disconnect before selecting a newly added or changed server or another connection.
 
 Use **Connections** to select, edit, refresh or remove an entry. To import individual servers, choose **Add connection**, select individual links and paste one URI per line. A subscription may return plain text or Base64-encoded links. Refresh is manual or optional on launch for the active subscription. It contacts the subscription host directly. A failed refresh keeps the previous server list. A partially supported list imports the recognized entries and reports a skipped count. Check that count before relying on an updated list.
 

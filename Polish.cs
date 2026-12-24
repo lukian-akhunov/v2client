@@ -11,8 +11,8 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-[assembly:AssemblyVersion("2.9.2.0")]
-[assembly:AssemblyFileVersion("2.9.2.0")]
+[assembly:AssemblyVersion("2.9.3.0")]
+[assembly:AssemblyFileVersion("2.9.3.0")]
 [assembly:AssemblyProduct("v2client")]
 
 partial class App {
@@ -124,7 +124,7 @@ partial class App {
   int generation=Interlocked.Increment(ref probeGeneration);
   autoRunning=true;
   var links=p.Links.ToArray();
-  var session=engine;
+  var session=engine!=null&&p==Current&&sessionLinks.SequenceEqual(links)?engine:null;
   try{
    var results=new int[links.Length];
    var stamps=new DateTime[links.Length];

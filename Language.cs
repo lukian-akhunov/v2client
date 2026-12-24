@@ -147,7 +147,7 @@ No checks yet|Проверок пока не было
 Last HTTPS check|Последняя проверка HTTPS
 Clipboard unavailable. Try again.|Буфер обмена недоступен. Попробуйте ещё раз.
 Network request failed. Check the URL, certificate and connection.|Ошибка сети. Проверьте адрес, сертификат и подключение.
-Switch servers here. Disconnect before changing connections or network settings.|Можно сменить сервер. Для выбора другого подключения или изменения настроек сети отключите VPN.
+You can add connections and refresh subscriptions while connected.|Можно добавлять подключения и обновлять подписки без отключения VPN.
 Local proxy only. Choose Settings to route Windows traffic.|Работает локальный прокси. Режим можно изменить в настройках.
 Select a server or choose Fastest to test the list.|Выберите сервер или нажмите «Самый быстрый».
 Manage subscriptions and individual server links here.|Здесь можно добавлять подписки и отдельные серверы.
@@ -348,5 +348,8 @@ TUN service removed.|Служба TUN удалена.
 Could not change the TUN service. Use the same Windows administrator account.|Не удалось изменить службу TUN. Подтвердите действие в той же учётной записи администратора Windows.
 Install the TUN service or restart as administrator.|Установите службу TUN или перезапустите клиент от имени администратора.
 Could not start TUN service mode. Check the service, server and routing settings.|Не удалось подключиться через службу TUN. Проверьте службу, сервер и настройки маршрутизации.
+Current server changed or disappeared. This session stays connected until you switch or disconnect.|Текущий сервер изменён или удалён. Соединение сохранится до смены сервера или отключения.
+Connection saved. Your current session is unchanged.|Подключение сохранено. Текущий сеанс продолжается.
+Disconnect first to use a new or changed server.|Чтобы выбрать новый или изменённый сервер, сначала отключитесь от VPN.
 ";
 }
